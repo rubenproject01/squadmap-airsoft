@@ -6,8 +6,8 @@
       "$uid": {
         "$game": {
           "$team": {
-            ".read": "auth != null && (auth.uid === $uid || auth.uid === 'REEMPLAZAR_POR_UID_ADMIN')",
-            ".write": "auth != null && auth.uid === 'REEMPLAZAR_POR_UID_ADMIN' && ($team === 'blue' || $team === 'red')"
+            ".read": "auth != null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
+            ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' && ($team === 'blue' || $team === 'red')"
           }
         }
       }
@@ -15,8 +15,8 @@
     "games": {
       "$game": {
         "info": {
-          ".read": "auth != null && auth.uid === 'REEMPLAZAR_POR_UID_ADMIN'",
-          ".write": "auth != null && auth.uid === 'REEMPLAZAR_POR_UID_ADMIN'"
+          ".read": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'",
+          ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
         },
         "players": {
           ".read": "auth != null && (root.child('memberships').child(auth.uid).child($game).child('blue').val() === true || root.child('memberships').child(auth.uid).child($game).child('red').val() === true)",
