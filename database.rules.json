@@ -1,0 +1,28 @@
+{
+  "rules": {
+    "memberships": {
+      "$uid": {
+        "$game": {
+          "$team": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": false
+          }
+        }
+      }
+    },
+    "games": {
+      "$game": {
+        "players": {
+          ".read": "auth != null && (root.child('memberships').child(auth.uid).child($game).child('blue').val() === true || root.child('memberships').child(auth.uid).child($game).child('red').val() === true)",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('memberships').child(auth.uid).child($game).child('blue').val() === true || root.child('memberships').child(auth.uid).child($game).child('red').val() === true)"
+          }
+        },
+        "enemies": {
+          ".read": "auth != null && (root.child('memberships').child(auth.uid).child($game).child('blue').val() === true || root.child('memberships').child(auth.uid).child($game).child('red').val() === true)",
+          ".write": "auth != null && (root.child('memberships').child(auth.uid).child($game).child('blue').val() === true || root.child('memberships').child(auth.uid).child($game).child('red').val() === true)"
+        }
+      }
+    }
+  }
+}

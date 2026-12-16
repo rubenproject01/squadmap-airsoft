@@ -1,0 +1,20 @@
+{
+  "name": "squadmap-airsoft",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite",
+    "preview": "vite preview",
+    "check": "node scripts/check-config.mjs"
+  },
+  "dependencies": {
+    "firebase": "^11.10.0",
+    "maplibre-gl": "^5.6.2",
+    "pmtiles": "^4.3.0"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}
