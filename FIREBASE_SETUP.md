@@ -1,50 +1,47 @@
-# Configuración de Firebase Spark (sin tarjeta)
+# Configuración de Firebase para SquadMap Airsoft
 
-> No actives Blaze ni vincules una cuenta de facturación. El proyecto está diseñado para Firebase Spark.
+## Antes de empezar
+Esta aplicación es un prototipo. No la uses todavía para coordinar una partida real ni para decisiones de seguridad física. Prueba primero con ubicaciones ficticias y dos dispositivos.
 
-## 1. Crear proyecto
-1. Entra en https://console.firebase.google.com/
-2. Crea un proyecto gratuito.
-3. En Authentication > Sign-in method, activa **Anonymous**.
-4. En Realtime Database, crea una base de datos. Elige una región cercana a los jugadores.
-5. En Realtime Database > Rules, importa el contenido de `database.rules.json` y publica las reglas.
+## 1. Firebase Authentication
+En Firebase Console > Authentication > Sign-in method activa:
+- **Anonymous**, para los jugadores.
+- **Email/Password**, para el administrador.
 
-## 2. Crear configuración web
-1. En Project settings > General > Your apps, registra una aplicación web.
-2. Copia `apiKey`, `authDomain`, `databaseURL`, `projectId` y `appId`.
-3. Pega esos valores en `src/firebase-config.js`.
+Crea la cuenta del administrador en Authentication > Users > Add user. Usa una dirección de correo que controles y una contraseña robusta. Después copia el UID de esa cuenta.
 
-La configuración web de Firebase identifica el proyecto; no es una contraseña. La seguridad depende de Authentication y las reglas de la base de datos.
+## 2. Configuración web
+En Project settings > General > Your apps, registra una aplicación web si aún no lo has hecho. Copia `apiKey`, `authDomain`, `databaseURL`, `projectId` y `appId` en `src/firebase-config.js`.
 
-## 3. Autorizar jugadores
-La aplicación utiliza Authentication anónima. Cada teléfono obtiene un UID de Firebase. Para autorizarlo:
-1. Abre Authentication > Users y copia el UID del jugador.
-2. En Realtime Database > Data crea:
-   `memberships/UID_DEL_JUGADOR/CODIGO_PARTIDA/blue = true`
-   o `.../red = true`.
-3. El código de partida debe coincidir con el que escriba el jugador.
+La configuración web identifica el proyecto; no es una contraseña. No publiques contraseñas ni tokens.
 
-Ejemplo:
-```json
-{
-  "memberships": {
-    "UID_EJEMPLO": {
-      "CAMPO01": {
-        "blue": true
-      }
-    }
-  }
-}
-```
-No copies el UID de ejemplo: utiliza el UID real de cada dispositivo. Al borrar los datos del navegador o cambiar de dispositivo puede cambiar el UID; el organizador tendrá que autorizar el nuevo.
+## 3. Proteger las operaciones de administrador
+Abre `database.rules.json` y sustituye **todas** las apariciones de `REEMPLAZAR_POR_UID_ADMIN` por el UID real de la cuenta administradora creada en el paso 1. No pongas el correo: debe ser el UID.
 
-## 4. Importante: fase de prueba
-Esta plantilla es un prototipo inicial, no una aplicación auditada. Antes de usarla en una partida real hay que completar y probar:
-- Alta de jugadores/UIDs y gestión de sesiones.
-- Reglas de seguridad revisadas para lectura cruzada de miembros.
-- Creación/cierre de partidas por organizador.
-- Caducidad fiable de marcas con reloj de servidor.
-- Mapa PMTiles offline conectado realmente a MapLibre (la carga del archivo en esta primera plantilla solo lo guarda localmente).
-- Pruebas de reconexión y funcionamiento en iOS/Android.
+Publica el contenido completo del archivo en Realtime Database > Rules.
 
-No uses datos sensibles ni dependas de esta versión para seguridad física.
+Estas reglas permiten que solo ese UID administrador cree los metadatos de partidas y escriba membresías. Los jugadores solo pueden leer su propia membresía y acceder a los datos de las partidas para las que estén autorizados.
+
+**No publiques las reglas mientras quede el texto `REEMPLAZAR_POR_UID_ADMIN`.** Si lo haces, las funciones administrativas no estarán disponibles. No uses reglas abiertas de prueba.
+
+## 4. Crear y publicar la web
+En GitHub, sube los archivos del proyecto actualizado. Conserva tu configuración real de `src/firebase-config.js`: el archivo de este ZIP es una plantilla con valores vacíos y debes volver a introducir los cinco valores de tu proyecto.
+
+El workflow compila con `npm run build` (`vite build`) y publica con GitHub Pages.
+
+## 5. Usar el panel de administración
+1. Abre la web y pulsa **Acceso administrador**.
+2. Inicia sesión con el correo y contraseña creados en Authentication.
+3. En **Crear partida**, introduce un código, por ejemplo `CAMPO01`, y créala.
+4. Para autorizar un jugador, primero debe haber abierto SquadMap al menos una vez para obtener su UID anónimo. Copia ese UID desde Authentication > Users.
+5. En el panel, introduce UID, código y equipo (Azul/Rojo), y pulsa **Autorizar jugador**.
+6. El jugador introduce el mismo código y equipo en la pantalla principal.
+
+La autorización se guarda en `memberships/{uid}/{codigo}/{equipo}` con valor booleano `true`.
+
+## Limitaciones de esta primera versión del panel
+- La autorización usa el UID copiado desde Firebase Authentication; aún no existe una bandeja de solicitudes de acceso dentro de la web.
+- No hay todavía funciones para revocar membresías, cerrar partidas o cambiar equipos desde el panel.
+- El administrador se identifica mediante un UID explícito en las reglas. Si cambias la cuenta administradora, actualiza el UID en las reglas y vuelve a publicarlas.
+- El panel no debe considerarse auditado. Revisa las reglas y prueba con cuentas/dispositivos de prueba antes de usarlo con ubicaciones reales.
+- Los jugadores anónimos pueden perder su UID al borrar datos del navegador o cambiar de dispositivo; en ese caso habrá que autorizar el nuevo UID.

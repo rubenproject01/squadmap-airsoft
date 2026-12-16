@@ -1,7 +1,7 @@
 import maplibregl from "maplibre-gl";
 import { PMTiles, Protocol } from "pmtiles";
 import { FIELD } from "./field.js";
-import { initializeFirebase, dbRef, ref, set, update, onValue, onDisconnect, serverTimestamp, remove } from "./firebase.js";
+import { initializeFirebase, signInAdmin, signOutCurrentUser, dbRef, ref, set, update, onValue, onDisconnect, serverTimestamp, remove } from "./firebase.js";
 import { firebaseConfig } from "./firebase-config.js";
 import "./style.css";
 
@@ -17,6 +17,58 @@ setConnection(navigator.onLine);
 
 function showGame() { $("setup-panel").classList.add("hidden"); $("game-panel").classList.remove("hidden"); }
 function showSetup() { $("game-panel").classList.add("hidden"); $("setup-panel").classList.remove("hidden"); }
+
+
+function showOnly(panelId) {
+  ["setup-panel", "game-panel", "admin-login-panel", "admin-panel"].forEach(id => $(id).classList.toggle("hidden", id !== panelId));
+}
+async function adminLogin() {
+  $("admin-login-error").textContent = "";
+  const email = $("admin-email").value.trim();
+  const password = $("admin-password").value;
+  if (!email || !password) { $("admin-login-error").textContent = "Introduce el correo y la contraseña."; return; }
+  $("admin-login-btn").disabled = true;
+  try {
+    const admin = await signInAdmin(email, password);
+    state.uid = admin.uid;
+    $("admin-identity").textContent = `${admin.email} · UID ${admin.uid.slice(0, 8)}…`;
+    showOnly("admin-panel");
+    toast("Sesión de administrador iniciada.");
+  } catch (e) {
+    $("admin-login-error").textContent = e.code === "auth/invalid-credential" ? "Correo o contraseña incorrectos." : (e.message || "No se pudo iniciar sesión.");
+  } finally { $("admin-login-btn").disabled = false; }
+}
+async function createGame() {
+  const code = $("new-game-code").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  $("create-game-status").textContent = "";
+  if (!code) { $("create-game-status").textContent = "Introduce un código válido."; return; }
+  try {
+    await set(dbRef(`games/${code}/info`), { code, status: "waiting", createdAt: serverTimestamp(), createdBy: state.uid });
+    $("create-game-status").textContent = `Partida ${code} creada.`;
+    $("member-game-code").value = code;
+    toast(`Partida ${code} creada.`);
+  } catch (e) { $("create-game-status").textContent = `No se pudo crear. ${e.message || "Comprueba las reglas de Firebase."}`; }
+}
+async function authorizePlayer() {
+  const uid = $("member-uid").value.trim();
+  const code = $("member-game-code").value.trim().toUpperCase();
+  const team = $("member-team").value;
+  $("authorize-status").textContent = "";
+  if (!uid || !code) { $("authorize-status").textContent = "Introduce el UID y el código de partida."; return; }
+  if (!/^[A-Za-z0-9_-]+$/.test(code) || uid.includes("/")) { $("authorize-status").textContent = "El UID o el código no tienen un formato válido."; return; }
+  try {
+    await set(dbRef(`memberships/${uid}/${code}/${team}`), true);
+    $("authorize-status").textContent = `Jugador autorizado en ${code} · ${team === "blue" ? "Azul" : "Rojo"}.`;
+    $("member-uid").value = "";
+    toast("Autorización guardada.");
+  } catch (e) { $("authorize-status").textContent = `No se pudo autorizar. ${e.message || "Comprueba las reglas de Firebase."}`; }
+}
+async function adminLogout() {
+  try { await signOutCurrentUser(); } catch {}
+  state.uid = null;
+  $("admin-password").value = "";
+  showOnly("setup-panel");
+}
 
 function makeMap() {
   const protocol = new Protocol();
@@ -139,6 +191,13 @@ async function markEnemy(seconds) {
   } catch(e) { toast("No se pudo compartir la marca. Comprueba la conexión."); }
 }
 $("join-btn").addEventListener("click",joinGame);
+$("show-admin-btn").addEventListener("click",()=>showOnly("admin-login-panel"));
+$("back-to-player-btn").addEventListener("click",()=>showOnly("setup-panel"));
+$("admin-login-btn").addEventListener("click",adminLogin);
+$("create-game-btn").addEventListener("click",createGame);
+$("authorize-player-btn").addEventListener("click",authorizePlayer);
+$("admin-logout-btn").addEventListener("click",adminLogout);
+$("admin-password").addEventListener("keydown",e=>{if(e.key==="Enter")adminLogin();});
 $("enemy-60-btn").addEventListener("click",()=>markEnemy(60));
 $("enemy-90-btn").addEventListener("click",()=>markEnemy(90));
 $("locate-btn").addEventListener("click",()=>{if(state.currentLocation)state.map.flyTo({center:[state.currentLocation.lng,state.currentLocation.lat],zoom:18});else toast("Esperando posición GPS.");});

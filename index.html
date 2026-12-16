@@ -26,7 +26,37 @@
         <label>Equipo<select id="team-id"><option value="blue">Azul</option><option value="red">Rojo</option></select></label>
         <button id="join-btn" class="primary">Entrar en la partida</button>
         <p id="setup-error" class="error" role="alert"></p>
-        <details><summary>¿Cómo se crea una partida?</summary><p>El administrador debe crear el nodo de partida y las membresías en Firebase siguiendo <code>FIREBASE_SETUP.md</code>. No compartas el código públicamente.</p></details>
+        <button id="show-admin-btn" class="quiet admin-entry" type="button">Acceso administrador</button>
+      </section>
+
+      <section id="admin-login-panel" class="panel hidden">
+        <div class="admin-heading"><span class="admin-symbol">◆</span><div><h1>Administración</h1><p class="muted">Acceso reservado al organizador.</p></div></div>
+        <label>Correo electrónico<input id="admin-email" type="email" autocomplete="username" placeholder="admin@ejemplo.com" /></label>
+        <label>Contraseña<input id="admin-password" type="password" autocomplete="current-password" placeholder="Contraseña" /></label>
+        <button id="admin-login-btn" class="primary" type="button">Entrar como administrador</button>
+        <p id="admin-login-error" class="error" role="alert"></p>
+        <button id="back-to-player-btn" class="quiet full-button" type="button">Volver al acceso de jugadores</button>
+      </section>
+
+      <section id="admin-panel" class="panel admin-panel hidden">
+        <div class="admin-top"><div><span class="eyebrow">SQUADMAP · CONTROL</span><h1>Panel de administración</h1><p id="admin-identity" class="muted"></p></div><button id="admin-logout-btn" class="quiet" type="button">Salir</button></div>
+        <section class="admin-section">
+          <h2>Crear partida</h2>
+          <p class="muted">Genera un código para compartir únicamente con los participantes.</p>
+          <label>Nombre o código de partida<input id="new-game-code" maxlength="32" placeholder="Ej. CAMPO01" /></label>
+          <button id="create-game-btn" class="primary" type="button">Crear partida</button>
+          <p id="create-game-status" class="admin-status" role="status"></p>
+        </section>
+        <section class="admin-section">
+          <h2>Autorizar jugador</h2>
+          <p class="muted">Introduce el UID anónimo del jugador, el código de partida y su equipo.</p>
+          <label>UID del jugador<input id="member-uid" autocomplete="off" placeholder="UID de Firebase Authentication" /></label>
+          <label>Código de partida<input id="member-game-code" maxlength="32" placeholder="Ej. CAMPO01" /></label>
+          <label>Equipo<select id="member-team"><option value="blue">Azul</option><option value="red">Rojo</option></select></label>
+          <button id="authorize-player-btn" class="primary" type="button">Autorizar jugador</button>
+          <p id="authorize-status" class="admin-status" role="status"></p>
+        </section>
+        <p class="hint">La autorización se valida mediante las reglas de Realtime Database. No compartas UID ni códigos de partida públicamente.</p>
       </section>
 
       <section id="game-panel" class="game-panel hidden">

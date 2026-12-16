@@ -1,17 +1,23 @@
 {
   "rules": {
+    ".read": false,
+    ".write": false,
     "memberships": {
       "$uid": {
         "$game": {
           "$team": {
-            ".read": "auth != null && auth.uid === $uid",
-            ".write": false
+            ".read": "auth != null && (auth.uid === $uid || auth.uid === 'REEMPLAZAR_POR_UID_ADMIN')",
+            ".write": "auth != null && auth.uid === 'REEMPLAZAR_POR_UID_ADMIN' && ($team === 'blue' || $team === 'red')"
           }
         }
       }
     },
     "games": {
       "$game": {
+        "info": {
+          ".read": "auth != null && auth.uid === 'REEMPLAZAR_POR_UID_ADMIN'",
+          ".write": "auth != null && auth.uid === 'REEMPLAZAR_POR_UID_ADMIN'"
+        },
         "players": {
           ".read": "auth != null && (root.child('memberships').child(auth.uid).child($game).child('blue').val() === true || root.child('memberships').child(auth.uid).child($game).child('red').val() === true)",
           "$uid": {
