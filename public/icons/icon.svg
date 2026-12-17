@@ -1,1 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="26" fill="#17251f"/><path d="M64 12 108 38v52L64 116 20 90V38z" fill="#d6a943"/><path d="M43 89V39h13v37h30v13z" fill="#17251f"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="front" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E4B74C"/>
+      <stop offset="1" stop-color="#D3A33D"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#F1CC71"/>
+      <stop offset="1" stop-color="#D9A941"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#243C30"/>
+      <stop offset="1" stop-color="#10231C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Cara superior -->
+  <path d="M62 134 L156 72 L448 137 L354 198 Z"
+        fill="url(#top)"
+        stroke="#17251f"
+        stroke-width="8"
+        stroke-linejoin="round"/>
+
+  <!-- Cara lateral -->
+  <path d="M354 198 L448 137 L448 372 L354 438 Z"
+        fill="url(#side)"
+        stroke="#17251f"
+        stroke-width="8"
+        stroke-linejoin="round"/>
+
+  <!-- Cara frontal -->
+  <path d="M62 134 L354 198 L354 438 L62 374 Z"
+        fill="url(#front)"
+        stroke="#17251f"
+        stroke-width="9"
+        stroke-linejoin="round"/>
+
+  <!-- Letras SM -->
+  <g transform="matrix(1 0.219 0 1 86 204)">
+    <text x="0" y="130"
+          font-family="Arial, Helvetica, sans-serif"
+          font-size="123"
+          font-weight="900"
+          letter-spacing="-8"
+          fill="#17251f">SM</text>
+  </g>
+</svg>
