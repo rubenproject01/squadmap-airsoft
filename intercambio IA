@@ -1,0 +1,25 @@
+Cómo vamos a hacerlo
+
+Así funcionará el nuevo sistema
+Registro del jugador
+1. El jugador introduce su correo electrónico.
+2. Envía una solicitud de acceso.
+3. El administrador recibe la solicitud.
+   
+   Aprobación del administrador
+4. El administrador aprueba el correo.
+5. Asigna un nombre de guerra, por ejemplo, Carlos Pérez
+6. Se le asigna una contraseña de 1234 incialmente. esta contraseña la podra cambiar posteriormente el usuario
+   
+   Entrada al juego
+7. El jugador inicia sesión con su correo y contraseña.
+8. Entra con el código de la partida.
+9. Aparece siempre como Carlos Pérez, nunca como su correo.
+
+
+No vamos a empezar de cero. Conservaremos el diseño, el mapa, las partidas y las funciones que ya funcionan. Adaptaremos:
+- Firebase Authentication.
+- Perfiles de jugadores.
+- Solicitudes de aprobación.
+- Panel de administración.
+- Reglas de seguridad de Realtime Database.
