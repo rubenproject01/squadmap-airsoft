@@ -35,9 +35,11 @@
         stroke-width="9"
         stroke-linejoin="round"/>
 
-  <!-- Letras SM -->
-  <g transform="matrix(1 0.219 0 1 86 204)">
-    <text x="0" y="130"
+  <!-- SM centrado horizontal y verticalmente -->
+  <g transform="matrix(1 0.219 0 1 208 213)">
+    <text x="0"
+          y="120"
+          text-anchor="middle"
           font-family="Arial, Helvetica, sans-serif"
           font-size="123"
           font-weight="900"
