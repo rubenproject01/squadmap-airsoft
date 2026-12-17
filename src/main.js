@@ -1262,6 +1262,80 @@ async function installOfflineMap(e) {
     toast("No se pudo guardar el archivo.");
   }
 }
+/* ============================================================
+   RESTAURACIÓN AUTOMÁTICA DE SESIONES
+============================================================ */
+
+async function restoreSession() {
+  try {
+    const session = await initializeFirebase();
+
+    if (!session.user || session.user.isAnonymous) {
+      clearPlayerSession();
+      return;
+    }
+
+    state.db = session.db;
+
+    // Restaurar sesión del administrador
+    if (session.uid === ADMIN_UID) {
+      clearPlayerSession();
+
+      state.uid = session.uid;
+      state.email = session.user.email || "";
+
+      $("admin-identity").textContent =
+        `${state.email} · UID ${state.uid.slice(0, 8)}…`;
+
+      showOnly("admin-panel");
+      loadAdminLists();
+
+      return;
+    }
+
+    // Restaurar sesión de jugador
+    const profileSnap = await get(
+      dbRef(`profiles/${session.uid}`)
+    );
+
+    if (
+      !profileSnap.exists() ||
+      profileSnap.val().active !== true
+    ) {
+      await signOutCurrentUser();
+      clearPlayerSession();
+      return;
+    }
+
+    const profile = profileSnap.val();
+
+    if (
+      !profile.nickname ||
+      !profile.email ||
+      profile.email.toLowerCase() !==
+        session.user.email?.toLowerCase()
+    ) {
+      await signOutCurrentUser();
+      clearPlayerSession();
+      return;
+    }
+
+    state.uid = session.uid;
+    state.email = session.user.email;
+
+    $("player-email").value = state.email;
+
+    showPlayerSession(profile);
+
+    showOnly("setup-panel");
+
+  } catch (e) {
+    console.error("Error restaurando sesión:", e);
+
+    $("player-login-status").textContent =
+      "No se pudo comprobar la sesión. Revisa tu conexión.";
+  }
+}
 
 /* ============================================================
    EVENTOS
@@ -1354,3 +1428,5 @@ if ("serviceWorker" in navigator) {
       .catch(() => {});
   });
 }
+// Recuperar la sesión existente al abrir SquadMap
+restoreSession();
