@@ -11,80 +11,45 @@
   <title>SquadMap Airsoft</title>
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand"><span class="brand-mark">S</span><div><strong>SquadMap</strong><small>AIRSOFT · BETA</small></div></div>
-      <span id="connection-pill" class="pill offline">Sin conectar</span>
-    </header>
-
-    <main>
-      <section id="setup-panel" class="panel setup-panel">
-        <h1>Entrar en una partida</h1>
-        <p class="muted">Usa el código que te facilite el organizador. Tu nombre será visible para los miembros autorizados.</p>
-        <label>Tu nombre<input id="player-name" maxlength="24" autocomplete="nickname" placeholder="Ej. Águila 1" /></label>
-        <label>Código de partida<input id="game-code" maxlength="32" autocapitalize="characters" placeholder="Ej. CAMPO01" /></label>
-        <label>Equipo<select id="team-id"><option value="blue">Azul</option><option value="red">Rojo</option></select></label>
-        <button id="join-btn" class="primary">Entrar en la partida</button>
-        <p id="setup-error" class="error" role="alert"></p>
-        <button id="show-admin-btn" class="quiet admin-entry" type="button">Acceso administrador</button>
-      </section>
-
-      <section id="admin-login-panel" class="panel hidden">
-        <div class="admin-heading"><span class="admin-symbol">◆</span><div><h1>Administración</h1><p class="muted">Acceso reservado al organizador.</p></div></div>
-        <label>Correo electrónico<input id="admin-email" type="email" autocomplete="username" placeholder="admin@ejemplo.com" /></label>
-        <label>Contraseña<input id="admin-password" type="password" autocomplete="current-password" placeholder="Contraseña" /></label>
-        <button id="admin-login-btn" class="primary" type="button">Entrar como administrador</button>
-        <p id="admin-login-error" class="error" role="alert"></p>
-        <button id="back-to-player-btn" class="quiet full-button" type="button">Volver al acceso de jugadores</button>
-      </section>
-
-      <section id="admin-panel" class="panel admin-panel hidden">
-        <div class="admin-top"><div><span class="eyebrow">SQUADMAP · CONTROL</span><h1>Panel de administración</h1><p id="admin-identity" class="muted"></p></div><button id="admin-logout-btn" class="quiet" type="button">Salir</button></div>
-        <section class="admin-section">
-          <h2>Crear partida</h2>
-          <p class="muted">Genera un código para compartir únicamente con los participantes.</p>
-          <label>Nombre o código de partida<input id="new-game-code" maxlength="32" placeholder="Ej. CAMPO01" /></label>
-          <button id="create-game-btn" class="primary" type="button">Crear partida</button>
-          <p id="create-game-status" class="admin-status" role="status"></p>
-        </section>
-        <section class="admin-section">
-          <h2>Autorizar jugador</h2>
-          <p class="muted">Introduce el UID anónimo del jugador, el código de partida y su equipo.</p>
-          <label>UID del jugador<input id="member-uid" autocomplete="off" placeholder="UID de Firebase Authentication" /></label>
-          <label>Código de partida<input id="member-game-code" maxlength="32" placeholder="Ej. CAMPO01" /></label>
-          <label>Equipo<select id="member-team"><option value="blue">Azul</option><option value="red">Rojo</option></select></label>
-          <button id="authorize-player-btn" class="primary" type="button">Autorizar jugador</button>
-          <p id="authorize-status" class="admin-status" role="status"></p>
-        </section>
-        <p class="hint">La autorización se valida mediante las reglas de Realtime Database. No compartas UID ni códigos de partida públicamente.</p>
-      </section>
-
-      <section id="game-panel" class="game-panel hidden">
-        <div class="game-toolbar">
-          <div><strong id="game-label">Partida</strong><small id="player-label"></small></div>
-          <button id="leave-btn" class="quiet">Salir</button>
-        </div>
-        <div id="map" aria-label="Mapa de la partida"></div>
-        <div class="map-actions">
-          <button id="locate-btn" class="secondary">◎ Mi posición</button>
-          <button id="enemy-60-btn" class="danger">Marcar · 60 s</button>
-          <button id="enemy-90-btn" class="danger">Marcar · 90 s</button>
-        </div>
-        <div class="status-grid">
-          <div class="status-card"><small>GPS</small><strong id="gps-status">Esperando</strong></div>
-          <div class="status-card"><small>Última posición</small><strong id="last-position">Sin datos</strong></div>
-          <div class="status-card"><small>Miembros visibles</small><strong id="member-count">0</strong></div>
-        </div>
-        <p class="hint">Toca el mapa para colocar una marca enemiga. La marca caduca automáticamente en 60 o 90 segundos.</p>
-        <div class="offline-row">
-          <div><strong>Mapa sin conexión</strong><small id="offline-map-status">No hay mapa offline instalado</small></div>
-          <label class="file-button">Instalar archivo PMTiles<input id="pmtiles-file" type="file" accept=".pmtiles,application/octet-stream" /></label>
-        </div>
-      </section>
-    </main>
-    <footer>SquadMap Airsoft · Proyecto gratuito · Datos privados de partida</footer>
-  </div>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/src/main.js"></script>
-</body>
-</html>
+<div class="app-shell">
+<header class="topbar"><div class="brand"><span class="brand-mark">S</span><div><strong>SquadMap</strong><small>AIRSOFT · BETA</small></div></div><span id="connection-pill" class="pill offline">Sin conectar</span></header>
+<main>
+<section id="setup-panel" class="panel setup-panel">
+<h1>Entrar en una partida</h1>
+<p class="muted">Tu móvil recordará tu perfil después de que el administrador lo apruebe.</p>
+<label>Nombre de jugador<input id="player-name" maxlength="24" autocomplete="nickname" placeholder="Ej. Águila 1" /></label>
+<button id="register-btn" class="secondary" type="button">Solicitar registro / comprobar perfil</button>
+<p id="register-status" class="admin-status" role="status"></p>
+<label>Código de partida<input id="game-code" maxlength="32" autocapitalize="characters" placeholder="Ej. CAMPO01" /></label>
+<p id="setup-error" class="error" role="alert"></p>
+<button id="join-btn" class="primary">Entrar en la partida</button>
+<button id="show-admin-btn" class="quiet admin-entry" type="button">Acceso administrador</button>
+</section>
+<section id="admin-login-panel" class="panel hidden">
+<div class="admin-heading"><span class="admin-symbol">◆</span><div><h1>Administración</h1><p class="muted">Acceso reservado al organizador.</p></div></div>
+<label>Correo electrónico<input id="admin-email" type="email" autocomplete="username" /></label>
+<label>Contraseña<input id="admin-password" type="password" autocomplete="current-password" /></label>
+<button id="admin-login-btn" class="primary" type="button">Entrar como administrador</button>
+<p id="admin-login-error" class="error" role="alert"></p>
+<button id="back-to-player-btn" class="quiet full-button" type="button">Volver</button>
+</section>
+<section id="admin-panel" class="panel admin-panel hidden">
+<div class="admin-top"><div><span class="eyebrow">SQUADMAP · CONTROL</span><h1>Panel de administración</h1><p id="admin-identity" class="muted"></p></div><button id="admin-logout-btn" class="quiet" type="button">Salir</button></div>
+<section class="admin-section"><h2>Solicitudes de registro</h2><p class="muted">Aprueba los perfiles nuevos. Comprueba la identidad del jugador antes de aceptarlo.</p><div id="requests-list" class="admin-list">Cargando solicitudes…</div></section>
+<section class="admin-section"><h2>Jugadores registrados</h2><div id="players-list" class="admin-list">Cargando jugadores…</div></section>
+<section class="admin-section"><h2>Crear partida</h2><label>Código de partida<input id="new-game-code" maxlength="32" placeholder="Ej. CAMPO01" /></label><button id="create-game-btn" class="primary" type="button">Crear partida</button><p id="create-game-status" class="admin-status" role="status"></p></section>
+<section class="admin-section"><h2>Asignar o cambiar equipo</h2><label>Jugador<select id="assign-player"><option value="">Selecciona jugador</option></select></label><label>Partida<input id="assign-game-code" maxlength="32" placeholder="Ej. CAMPO01" /></label><label>Equipo<select id="assign-team"><option value="blue">Azul</option><option value="red">Rojo</option></select></label><button id="assign-team-btn" class="primary" type="button">Guardar equipo</button><p id="assign-status" class="admin-status" role="status"></p></section>
+<p class="hint">Las cuentas anónimas están vinculadas al almacenamiento del navegador. Si se borran los datos o se cambia de móvil, el administrador tendrá que verificar y aprobar el nuevo dispositivo.</p>
+</section>
+<section id="game-panel" class="game-panel hidden">
+<div class="game-toolbar"><div><strong id="game-label">Partida</strong><small id="player-label"></small></div><button id="leave-btn" class="quiet">Salir</button></div>
+<div id="map" aria-label="Mapa de la partida"></div>
+<div class="map-actions"><button id="locate-btn" class="secondary">◎ Mi posición</button><button id="enemy-60-btn" class="danger">Marcar · 60 s</button><button id="enemy-90-btn" class="danger">Marcar · 90 s</button></div>
+<div class="status-grid"><div class="status-card"><small>GPS</small><strong id="gps-status">Esperando</strong></div><div class="status-card"><small>Última posición</small><strong id="last-position">Sin datos</strong></div><div class="status-card"><small>Miembros visibles</small><strong id="member-count">0</strong></div></div>
+<p class="hint">Toca el mapa para colocar una marca enemiga. La marca caduca automáticamente en 60 o 90 segundos.</p>
+<div class="offline-row"><div><strong>Mapa sin conexión</strong><small id="offline-map-status">No hay mapa offline instalado</small></div><label class="file-button">Instalar archivo PMTiles<input id="pmtiles-file" type="file" accept=".pmtiles,application/octet-stream" /></label></div>
+</section>
+</main><footer>SquadMap Airsoft · Proyecto gratuito · Datos privados de partida</footer></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/src/main.js"></script>
+</body></html>
