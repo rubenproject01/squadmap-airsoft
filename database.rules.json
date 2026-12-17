@@ -4,7 +4,7 @@
     ".write": false,
     "registrationRequests": {
       "$uid": {
-        ".read": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'",
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
         ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && !root.child('profiles').child($uid).child('active').val()))",
         ".validate": "newData.hasChildren(['nickname','status']) && newData.child('nickname').isString() && newData.child('nickname').val().length >= 2 && newData.child('nickname').val().length <= 24 && newData.child('status').val() === 'pending'"
       },
