@@ -43,6 +43,7 @@ const state = {
   lobby: {},
   captains: {},
   squads: {},
+  teamPlayerData: {},
   adminLobby: {},
   adminCaptains: {},
   adminGame: "",
@@ -479,7 +480,7 @@ function renderLobby() {
           mine
             .filter(([uid]) => state.squads[uid] === s.toLowerCase())
             .map(([, p]) => `<div>${esc(p.name)}</div>`)
-            .join("") || "<small>Sin asignar</small>"
+            .join("")
         }</div>`,
     )
     .join("");
@@ -492,7 +493,7 @@ function renderLobby() {
     $("captain-assignments").innerHTML = mine
       .map(
         ([uid, p]) =>
-          `<label>${esc(p.name)}<select data-squad-uid="${esc(uid)}"><option value="">Sin asignar</option>${["alfa", "beta", "charlie"].map((x) => `<option value="${x}" ${state.squads[uid] === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>`,
+          `<label>${esc(p.name)}<select data-squad-uid="${esc(uid)}"><option value=""></option>${["alfa", "beta", "charlie"].map((x) => `<option value="${x}" ${state.squads[uid] === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>`,
       )
       .join("");
     $("captain-assignments")
@@ -539,7 +540,8 @@ async function startGame() {
   showOnly("game-panel");
   $("game-label").textContent = `Partida ${state.game} · ${state.team === "red" ? "Rojo" : "Azul"}`;
   $("player-label").textContent = state.dead ? `${state.name} · MUERTO` : state.name;
-  $("leave-btn").textContent = state.dead ? "Muerto" : "Muerto";
+  $("leave-btn").textContent = state.dead ? "Muerto ✓" : "Muerto";
+  $("leave-btn").classList.toggle("death-confirmed", state.dead);
   $("leave-btn").disabled = state.dead;
   $("enemy-mark-btn").disabled = state.dead;
   $("help-mark-btn").disabled = state.dead;
@@ -599,35 +601,17 @@ function subscribeGame() {
       }
     })
   );
+  state.teamPlayerData = {};
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/squads/${state.team}`), (s) => {
+      state.squads = s.val() || {};
+      renderTeamPlayerMarkers();
+    }),
+  );
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/teamPlayers/${state.team}`), (s) => {
-      const players = s.val() || {},
-        seen = new Set();
-      let count = 0;
-      for (const [uid, p] of Object.entries(players)) {
-        // Defensa adicional: nunca representar registros de otro equipo.
-        if (p?.team !== state.team) continue;
-        if (p?.dead === true) {
-          const lat = Number.isFinite(p.deathLat) ? p.deathLat : p.lat;
-          const lng = Number.isFinite(p.deathLng) ? p.deathLng : p.lng;
-          const id = `grave-${uid}`;
-          if (Number.isFinite(lat) && Number.isFinite(lng)) {
-            seen.add(id);
-            addOrUpdateMarker(id, { lat, lng, team: state.team, kind: "grave", name: p.name });
-          }
-          removeMarker(`player-${uid}`);
-          continue;
-        }
-        if (Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && p.online) {
-          const id = `player-${uid}`;
-          seen.add(id);
-          addOrUpdateMarker(id, p);
-          count++;
-        }
-      }
-      for (const id of state.markers.keys())
-        if ((id.startsWith("player-") || id.startsWith("grave-")) && !seen.has(id)) removeMarker(id);
-      $("member-count").textContent = String(count);
+      state.teamPlayerData = s.val() || {};
+      renderTeamPlayerMarkers();
     }),
   );
   // Las marcas se consultan únicamente en la rama del equipo del jugador.
@@ -671,10 +655,14 @@ function startGps() {
       state.currentLocation = { lat, lng };
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
       $("last-position").textContent = new Date().toLocaleTimeString();
+      const mySquad = state.squads?.[state.uid] || "";
+      const squadColors = { alfa: "#ef4444", beta: "#2388d1", charlie: "#22a06b" };
       addOrUpdateMarker(`player-${state.uid}`, {
         lat,
         lng,
         team: state.team,
+        squad: mySquad,
+        color: squadColors[mySquad] || (state.team === "red" ? "#ef4444" : "#2388d1"),
         name: state.name,
       });
       try {
@@ -802,13 +790,43 @@ function makeMap() {
     state.mapClick = null;
   });
 }
+function renderTeamPlayerMarkers() {
+  const seen = new Set();
+  let count = 0;
+  const squadColors = { alfa: "#ef4444", beta: "#2388d1", charlie: "#22a06b" };
+  for (const [uid, p] of Object.entries(state.teamPlayerData || {})) {
+    if (p?.team !== state.team) continue;
+    const squad = state.squads?.[uid] || "";
+    const color = squadColors[squad] || (state.team === "red" ? "#ef4444" : "#2388d1");
+    if (p?.dead === true) {
+      const lat = Number.isFinite(p.deathLat) ? p.deathLat : p.lat;
+      const lng = Number.isFinite(p.deathLng) ? p.deathLng : p.lng;
+      const id = `grave-${uid}`;
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        seen.add(id);
+        addOrUpdateMarker(id, { lat, lng, team: state.team, squad, color, kind: "grave", name: p.name });
+      }
+      removeMarker(`player-${uid}`);
+      continue;
+    }
+    if (Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && p.online) {
+      const id = `player-${uid}`;
+      seen.add(id);
+      addOrUpdateMarker(id, { ...p, squad, color, kind: "player" });
+      count++;
+    }
+  }
+  for (const id of state.markers.keys())
+    if ((id.startsWith("player-") || id.startsWith("grave-")) && !seen.has(id)) removeMarker(id);
+  $("member-count").textContent = String(count);
+}
 function addOrUpdateMarker(id, p) {
   if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
   let m = state.markers.get(id);
   if (!m) {
     const el = document.createElement("div");
     el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : "player-marker"}`;
-    el.style.background = p.team === "red" ? "#ef4444" : "#2388d1";
+    el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
     el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.name || "Jugador";
     if (p.kind === "enemy") el.textContent = "!";
     if (p.kind === "help") el.textContent = "SOS";
@@ -817,7 +835,11 @@ function addOrUpdateMarker(id, p) {
       .setLngLat([p.lng, p.lat])
       .addTo(state.map);
     state.markers.set(id, m);
-  } else m.setLngLat([p.lng, p.lat]);
+  } else {
+    m.setLngLat([p.lng, p.lat]);
+    const el = m.getElement();
+    if (el) el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
+  }
 }
 function removeMarker(id) {
   const m = state.markers.get(id);
@@ -829,18 +851,15 @@ function removeMarker(id) {
 }
 async function confirmDeath() {
   if (!state.game || !state.started || !state.uid || state.dead) return;
-  const confirmed = window.confirm(
-    "¿Confirmas que estás MUERTO en esta partida?\n\n" +
-    "Tu jugador quedará eliminado hasta que termine la partida y tus compañeros verán una tumba en tu última posición GPS. No podrás reincorporarte."
-  );
+  const confirmed = window.confirm("¿Confirmas que estas MUERTO en esta partida?");
   if (!confirmed) return;
 
   try {
     const ownRef = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
     const ownSnap = await get(ownRef);
     const own = ownSnap.val() || {};
-    const lat = state.currentLocation?.lat ?? own.lat;
-    const lng = state.currentLocation?.lng ?? own.lng;
+    const lat = state.currentLocation?.lat ?? own.deathLat ?? own.lat;
+    const lng = state.currentLocation?.lng ?? own.deathLng ?? own.lng;
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
       toast("No se pudo registrar la tumba: todavía no hay una posición GPS válida.");
       return;
@@ -865,7 +884,8 @@ async function confirmDeath() {
     }
     $("player-label").textContent = `${state.name} · MUERTO`;
     $("gps-status").textContent = "Muerto en esta partida";
-    $("leave-btn").textContent = "Muerto";
+    $("leave-btn").textContent = "Muerto ✓";
+    $("leave-btn").classList.add("death-confirmed");
     $("leave-btn").disabled = true;
     $("enemy-mark-btn").disabled = true;
     $("help-mark-btn").disabled = true;
@@ -933,13 +953,6 @@ function loadAdmin() {
       dbRef("registrationRequests"),
       (s) => renderRequests(s.val() || {}),
       (e) => ($("requests-list").textContent = e.message),
-    ),
-  );
-  state.adminUnsubs.push(
-    onValue(
-      dbRef("profiles"),
-      (s) => renderProfiles(s.val() || {}),
-      (e) => ($("players-list").textContent = e.message),
     ),
   );
 }
