@@ -38,6 +38,25 @@
           <p class="muted">Jugador autorizado: <strong id="logged-player-name"></strong></p><label>Código de
             partida<input id="game-code" maxlength="32" autocapitalize="characters" placeholder="Ej. CAMPO01" /></label>
           <p id="setup-error" class="error" role="alert"></p><button id="join-btn" class="primary"
+            <div class="offline-row">
+
+  <div>
+    <strong>Mapa sin conexión</strong>
+    <small id="offline-map-status">
+      No hay mapa offline instalado
+    </small>
+  </div>
+
+  <label class="file-button">
+    Instalar archivo PMTiles
+    <input
+      id="pmtiles-file"
+      type="file"
+      accept=".pmtiles,application/octet-stream"
+    />
+  </label>
+
+</div>                                                   
             type="button">Continuar</button><button id="change-password-btn" class="quiet full-button"
             type="button">Cambiar contraseña</button><button id="player-logout-btn" class="quiet full-button"
             type="button">Cerrar sesión</button>
@@ -151,11 +170,6 @@
           <div class="status-card"><small>Miembros visibles</small><strong id="member-count">0</strong></div>
         </div>
         <p class="hint">Toca el mapa para colocar una marca enemiga. Caduca en 60 o 90 segundos.</p>
-        <div class="offline-row">
-          <div><strong>Mapa sin conexión</strong><small id="offline-map-status">No hay mapa offline instalado</small>
-          </div><label class="file-button">Instalar archivo PMTiles<input id="pmtiles-file" type="file"
-              accept=".pmtiles,application/octet-stream" /></label>
-        </div>
       </section>
     </main>
     <footer>SquadMap Airsoft · Proyecto gratuito · Datos privados de partida</footer>
