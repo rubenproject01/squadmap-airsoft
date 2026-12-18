@@ -46,6 +46,7 @@ const state = {
   adminCaptains: {},
   adminGame: "",
   started: false,
+  dead: false,
 };
 let toastTimer;
 const esc = (v) =>
@@ -69,6 +70,7 @@ function toast(m) {
   toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3200);
 }
 function showOnly(id) {
+  $("show-admin-btn").classList.toggle("hidden", id !== "setup-panel");
   [
     "setup-panel",
     "register-panel",
@@ -518,49 +520,46 @@ function renderLobby() {
   }
 }
 async function startGame() {
-
   if (!state.game || !state.uid) return;
 
-  state.started = true;
-
   unsub(state.lobbyUnsubs);
-
   if (squadUnsub) {
     squadUnsub();
     squadUnsub = null;
   }
 
+  // Consultar primero el registro existente para no reactivar a un jugador
+  // que ya ha confirmado su muerte y ha recargado la página.
+  const ownRef = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
+  const ownSnap = await get(ownRef);
+  state.dead = ownSnap.exists() && ownSnap.val()?.dead === true;
+  state.started = true;
+
   showOnly("game-panel");
-
-  $("game-label").textContent =
-    `Partida ${state.game} · ${
-      state.team === "red" ? "Rojo" : "Azul"
-    }`;
-
-  $("player-label").textContent = state.name;
-
-  $("gps-status").textContent = "Conectando partida…";
+  $("game-label").textContent = `Partida ${state.game} · ${state.team === "red" ? "Rojo" : "Azul"}`;
+  $("player-label").textContent = state.dead ? `${state.name} · MUERTO` : state.name;
+  $("leave-btn").textContent = state.dead ? "Muerto" : "Muerto";
+  $("leave-btn").disabled = state.dead;
+  $("enemy-mark-btn").disabled = state.dead;
+  $("help-mark-btn").disabled = state.dead;
 
   try {
-
-    await publishPresence();
-
     subscribeGame();
+    if (state.dead) {
+      $("gps-status").textContent = "Muerto en esta partida";
+      toast("Sigues eliminado en esta partida. Tus compañeros pueden ver tu tumba.");
+      return;
+    }
 
+    $("gps-status").textContent = "Conectando partida…";
+    await publishPresence();
     $("gps-status").textContent = "Iniciando GPS…";
-
     startGps();
-
     toast("Has entrado en la partida.");
-
   } catch (e) {
-
     console.error("Error iniciando partida:", e);
-
     $("gps-status").textContent = "Error de conexión";
-
     toast(`Error Firebase: ${e.message}`);
-
   }
 }
 
@@ -605,9 +604,19 @@ function subscribeGame() {
         seen = new Set();
       let count = 0;
       for (const [uid, p] of Object.entries(players)) {
-        // Defensa adicional en el cliente: nunca representar registros cuyo
-        // equipo no coincida con el equipo de esta sesión.
+        // Defensa adicional: nunca representar registros de otro equipo.
         if (p?.team !== state.team) continue;
+        if (p?.dead === true) {
+          const lat = Number.isFinite(p.deathLat) ? p.deathLat : p.lat;
+          const lng = Number.isFinite(p.deathLng) ? p.deathLng : p.lng;
+          const id = `grave-${uid}`;
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            seen.add(id);
+            addOrUpdateMarker(id, { lat, lng, team: state.team, kind: "grave", name: p.name });
+          }
+          removeMarker(`player-${uid}`);
+          continue;
+        }
         if (Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && p.online) {
           const id = `player-${uid}`;
           seen.add(id);
@@ -616,7 +625,7 @@ function subscribeGame() {
         }
       }
       for (const id of state.markers.keys())
-        if (id.startsWith("player-") && !seen.has(id)) removeMarker(id);
+        if ((id.startsWith("player-") || id.startsWith("grave-")) && !seen.has(id)) removeMarker(id);
       $("member-count").textContent = String(count);
     }),
   );
@@ -797,11 +806,12 @@ function addOrUpdateMarker(id, p) {
   let m = state.markers.get(id);
   if (!m) {
     const el = document.createElement("div");
-    el.className = `map-marker ${p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : "player-marker"}`;
+    el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : "player-marker"}`;
     el.style.background = p.team === "red" ? "#ef4444" : "#2388d1";
-    el.title = p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.name || "Jugador";
+    el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.name || "Jugador";
     if (p.kind === "enemy") el.textContent = "!";
     if (p.kind === "help") el.textContent = "SOS";
+    if (p.kind === "grave") el.textContent = "🪦";
     m = new maplibregl.Marker({ element: el })
       .setLngLat([p.lng, p.lat])
       .addTo(state.map);
@@ -816,6 +826,54 @@ function removeMarker(id) {
   }
   state.markerExpiries?.delete(id);
 }
+async function confirmDeath() {
+  if (!state.game || !state.started || !state.uid || state.dead) return;
+  const confirmed = window.confirm(
+    "¿Confirmas que estás MUERTO en esta partida?\n\n" +
+    "Tu jugador quedará eliminado hasta que termine la partida y tus compañeros verán una tumba en tu última posición GPS. No podrás reincorporarte."
+  );
+  if (!confirmed) return;
+
+  try {
+    const ownRef = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
+    const ownSnap = await get(ownRef);
+    const own = ownSnap.val() || {};
+    const lat = state.currentLocation?.lat ?? own.lat;
+    const lng = state.currentLocation?.lng ?? own.lng;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      toast("No se pudo registrar la tumba: todavía no hay una posición GPS válida.");
+      return;
+    }
+
+    await update(ownRef, {
+      lat, lng,
+      deathLat: lat,
+      deathLng: lng,
+      dead: true,
+      deadAt: Date.now(),
+      online: false,
+      lastSeen: serverTimestamp(),
+    });
+
+    state.dead = true;
+    state.currentLocation = null;
+    state.placingEnemy = false;
+    if (state.watchId !== null) {
+      navigator.geolocation.clearWatch(state.watchId);
+      state.watchId = null;
+    }
+    $("player-label").textContent = `${state.name} · MUERTO`;
+    $("gps-status").textContent = "Muerto en esta partida";
+    $("leave-btn").textContent = "Muerto";
+    $("leave-btn").disabled = true;
+    $("enemy-mark-btn").disabled = true;
+    $("help-mark-btn").disabled = true;
+    toast("Has quedado eliminado. Tus compañeros ya pueden ver tu tumba.");
+  } catch (e) {
+    toast(`No se pudo confirmar la eliminación: ${e.message}`);
+  }
+}
+
 async function leaveGame(silent = false) {
   if (state.watchId !== null) {
     navigator.geolocation.clearWatch(state.watchId);
@@ -837,6 +895,7 @@ async function leaveGame(silent = false) {
   state.game = "";
   state.team = "";
   state.started = false;
+  state.dead = false;
   state.currentLocation = null;
   state.mapClick = null;
   state.placingEnemy = false;
@@ -1221,7 +1280,7 @@ $("back-from-team-btn").addEventListener("click", () => {
   showOnly("setup-panel");
 });
 $("leave-lobby-btn").addEventListener("click", () => leaveGame());
-$("leave-btn").addEventListener("click", () => leaveGame());
+$("leave-btn").addEventListener("click", confirmDeath);
 $("show-admin-btn").addEventListener("click", () =>
   showOnly("admin-login-panel"),
 );
