@@ -80,6 +80,21 @@
               ".validate": "newData.hasChildren(['uid','name','team','online']) && newData.child('uid').val() === $uid && newData.child('name').isString() && newData.child('team').val() === $team && newData.child('online').isBoolean() && (!newData.child('lat').exists() || (newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90)) && (!newData.child('lng').exists() || (newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180))"
             }
           }
+        },
+        "teamStatus": {
+          ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+          ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'",
+          "$team": {
+            "$uid": {
+              ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+              ".validate": "newData.hasChildren(['uid','name','team','alive','startedAt']) && newData.child('uid').val() === $uid && newData.child('name').isString() && newData.child('team').val() === $team && (newData.child('team').val() === 'red' || newData.child('team').val() === 'blue') && newData.child('alive').isBoolean() && newData.child('startedAt').isNumber()"
+            }
+          }
+        },
+        "result": {
+          ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+          ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).exists()))",
+          ".validate": "newData.hasChildren(['winnerTeam','loserTeam','startedAt','endedAt','durationMs']) && (newData.child('winnerTeam').val() === 'red' || newData.child('winnerTeam').val() === 'blue' || newData.child('winnerTeam').val() === 'draw') && newData.child('startedAt').isNumber() && newData.child('endedAt').isNumber() && newData.child('durationMs').isNumber()"
         }
       }
     },

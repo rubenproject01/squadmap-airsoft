@@ -49,6 +49,9 @@ const state = {
   adminGame: "",
   started: false,
   dead: false,
+  gameOver: false,
+  gameStartedAt: 0,
+  gameResultShown: false,
 };
 const SQUAD_COLORS = { alfa: "#4f9d69", beta: "#c7a747", charlie: "#8b6bb1" };
 const SQUAD_DARK_COLORS = { alfa: "#244b32", beta: "#66551f", charlie: "#443258" };
@@ -573,6 +576,10 @@ async function startGame() {
 
   // Consultar primero el registro existente para no reactivar a un jugador
   // que ya ha confirmado su muerte y ha recargado la página.
+  const infoSnap = await get(dbRef(`games/${state.game}/info`));
+  state.gameStartedAt = Number(infoSnap.val()?.startedAt) || Date.now();
+  state.gameOver = false;
+  state.gameResultShown = false;
   const ownRef = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
   const ownSnap = await get(ownRef);
   state.dead = ownSnap.exists() && ownSnap.val()?.dead === true;
@@ -644,6 +651,17 @@ function subscribeGame() {
     })
   );
   state.teamPlayerData = {};
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/teamStatus`), (s) => {
+      checkGameWinner(s.val() || {}).catch((e) => console.error("No se pudo comprobar el ganador:", e));
+    }, (e) => toast(`Error leyendo estado de equipos: ${e.message}`)),
+  );
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/result`), (s) => {
+      const result = s.val();
+      if (result) showGameResult(result);
+    }, (e) => toast(`Error leyendo resultado: ${e.message}`)),
+  );
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/squads/${state.team}`), (s) => {
       state.squads = s.val() || {};
@@ -905,6 +923,62 @@ function removeMarker(id) {
   }
   state.markerExpiries?.delete(id);
 }
+function formatMatchDuration(ms) {
+  const totalSeconds = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return hours > 0
+    ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+    : `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+async function checkGameWinner(teamStatus) {
+  if (!state.game || state.gameOver || !state.uid) return;
+  const teams = ["red", "blue"];
+  const rosters = Object.fromEntries(teams.map((team) => [team, Object.values(teamStatus?.[team] || {})]));
+  if (teams.some((team) => rosters[team].length === 0)) return;
+  const eliminated = teams.filter((team) => rosters[team].every((player) => player?.alive === false));
+  if (eliminated.length === 0) return;
+  const winnerTeam = eliminated.length === 2 ? "draw" : (eliminated[0] === "red" ? "blue" : "red");
+  const survivors = winnerTeam === "draw" ? [] : rosters[winnerTeam]
+    .filter((player) => player?.alive === true)
+    .map((player) => ({ uid: player.uid, name: player.name || "Jugador", squad: player.squad || "alfa" }));
+  const endedAt = Date.now();
+  const resultRef = dbRef(`games/${state.game}/result`);
+  const result = {
+    winnerTeam,
+    loserTeam: winnerTeam === "draw" ? "draw" : eliminated[0],
+    survivors,
+    startedAt: state.gameStartedAt || endedAt,
+    endedAt,
+    durationMs: Math.max(0, endedAt - (state.gameStartedAt || endedAt)),
+  };
+  await runTransaction(resultRef, (current) => current ? undefined : result, { applyLocally: false });
+}
+
+function showGameResult(result) {
+  state.gameOver = true;
+  if (state.watchId !== null) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
+  }
+  state.currentLocation = null;
+  state.placingEnemy = false;
+  ["leave-btn", "enemy-mark-btn", "help-mark-btn"].forEach((id) => { if ($(id)) $(id).disabled = true; });
+  if (state.gameResultShown) return;
+  state.gameResultShown = true;
+  const winner = result.winnerTeam === "draw" ? "EMPATE" : `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "ROJO" : "AZUL"}!`;
+  const survivors = Array.isArray(result.survivors) && result.survivors.length
+    ? result.survivors.map((p) => `${p.name} (${String(p.squad || "alfa").toUpperCase()})`).join(" · ")
+    : "Sin jugadores sobrevivientes";
+  $("game-result-title").textContent = winner;
+  $("game-result-survivors").textContent = survivors;
+  $("game-result-duration").textContent = formatMatchDuration(result.durationMs);
+  const dialog = $("game-result-dialog");
+  if (dialog && !dialog.open) dialog.showModal();
+}
+
 async function confirmDeath() {
   if (!state.game || !state.started || !state.uid || state.dead) return;
   const confirmed = await askDeathConfirmation();
@@ -927,8 +1001,14 @@ async function confirmDeath() {
       deathLng: lng,
       dead: true,
       deadAt: Date.now(),
+      survivalMs: Math.max(0, Date.now() - (state.gameStartedAt || Date.now())),
       online: false,
       lastSeen: serverTimestamp(),
+    });
+    await update(dbRef(`games/${state.game}/teamStatus/${state.team}/${state.uid}`), {
+      alive: false,
+      deadAt: Date.now(),
+      survivalMs: Math.max(0, Date.now() - (state.gameStartedAt || Date.now())),
     });
 
     state.dead = true;
@@ -1269,11 +1349,31 @@ async function closeAdminGame() {
 
 async function startAdminGame() {
   try {
-    const g = state.adminGame,
-      players = Object.values(state.adminLobby);
+    const g = state.adminGame;
+    const players = Object.entries(state.adminLobby || {});
     if (!players.length) throw Error("No hay jugadores en la sala.");
-    await update(dbRef(`games/${g}/info`), { status: "active" });
-    toast("Partida iniciada.");
+    const startedAt = Date.now();
+    const squadsSnap = await get(dbRef(`games/${g}/squads`));
+    const allSquads = squadsSnap.val() || {};
+    const changes = {
+      [`games/${g}/info/status`]: "active",
+      [`games/${g}/info/startedAt`]: startedAt,
+      [`games/${g}/result`]: null,
+    };
+    for (const [uid, player] of players) {
+      const team = player.team;
+      if (team !== "red" && team !== "blue") continue;
+      changes[`games/${g}/teamStatus/${team}/${uid}`] = {
+        uid,
+        name: player.name || "Jugador",
+        team,
+        squad: allSquads?.[team]?.[uid] || "alfa",
+        alive: true,
+        startedAt,
+      };
+    }
+    await update(dbRef(), changes);
+    toast("Partida iniciada. ¡Buena suerte!");
   } catch (e) {
     toast(e.message);
   }
@@ -1351,6 +1451,7 @@ $("back-from-team-btn").addEventListener("click", () => {
 });
 $("leave-lobby-btn").addEventListener("click", () => leaveGame());
 $("leave-btn").addEventListener("click", confirmDeath);
+$("game-result-close").addEventListener("click", () => $("game-result-dialog").close());
 $("show-admin-btn").addEventListener("click", () =>
   showOnly("admin-login-panel"),
 );
