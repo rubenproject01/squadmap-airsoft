@@ -56,8 +56,13 @@ function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
 function applySquadTheme() {
   const squad = squadFor(state.uid);
   const tint = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
-  $("game-panel").style.setProperty("--squad-tint", tint);
-  $("game-panel").dataset.squad = squad;
+  const panel = $("game-panel");
+  if (panel) {
+    panel.style.setProperty("--squad-tint", tint);
+    panel.dataset.squad = squad;
+  }
+  const label = $("game-label");
+  if (label && state.game) label.textContent = `Partida ${state.game} · ${squad[0].toUpperCase()}${squad.slice(1)}`;
 }
 function askDeathConfirmation() {
   const dialog = $("death-confirm-dialog");
@@ -575,7 +580,7 @@ async function startGame() {
 
   showOnly("game-panel");
   applySquadTheme();
-  $("game-label").textContent = `Partida ${state.game} · ${state.team === "red" ? "Rojo" : "Azul"}`;
+  $("game-label").textContent = `Partida ${state.game} · ${squadFor(state.uid)[0].toUpperCase()}${squadFor(state.uid).slice(1)}`;
   $("player-label").textContent = state.dead ? `${state.name} · MUERTO` : state.name;
   $("leave-btn").textContent = state.dead ? "Muerto ✓" : "Muerto";
   $("leave-btn").classList.toggle("death-confirmed", state.dead);
@@ -700,6 +705,7 @@ function startGps() {
         team: state.team,
         squad: mySquad,
         color: SQUAD_DARK_COLORS[mySquad] || SQUAD_DARK_COLORS.alfa,
+        kind: "player",
         name: state.name,
       });
       try {
@@ -862,12 +868,14 @@ function addOrUpdateMarker(id, p) {
   let m = state.markers.get(id);
   if (!m) {
     const el = document.createElement("div");
-    el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : "player-marker"}`;
+    const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
+    el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : isOwnPlayer ? "player-marker own-player-marker" : "player-marker"}`;
     el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
-    el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.name || "Jugador";
+    el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
     if (p.kind === "enemy") el.textContent = "!";
     if (p.kind === "help") el.textContent = "SOS";
     if (p.kind === "grave") el.textContent = "🪦";
+    if (isOwnPlayer) el.textContent = "★";
     m = new maplibregl.Marker({ element: el })
       .setLngLat([p.lng, p.lat])
       .addTo(state.map);
@@ -875,7 +883,18 @@ function addOrUpdateMarker(id, p) {
   } else {
     m.setLngLat([p.lng, p.lat]);
     const el = m.getElement();
-    if (el) el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
+    if (el) {
+      el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
+      const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
+      el.classList.toggle("own-player-marker", isOwnPlayer);
+      if (isOwnPlayer) {
+        el.textContent = "★";
+        el.title = `Tu posición · ${p.name || "Tú"}`;
+      } else if (p.kind === "player") {
+        el.textContent = "";
+        el.title = p.name || "Jugador";
+      }
+    }
   }
 }
 function removeMarker(id) {

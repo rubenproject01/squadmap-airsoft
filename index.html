@@ -31,11 +31,6 @@
 
 <body>
   <div class="app-shell">
-    <header class="topbar">
-      <div class="brand"><span class="brand-mark">S</span>
-        <div><strong>SquadMap</strong><small>AIRSOFT · BETA</small></div>
-      </div><span id="connection-pill" class="pill offline">Sin conectar</span>
-    </header>
     <main>
       <section id="setup-panel" class="panel setup-panel">
         <div id="player-login-form">
@@ -175,8 +170,11 @@
       </section>
       <section id="game-panel" class="game-panel hidden">
         <div class="game-toolbar">
-          <div><strong id="game-label">Partida</strong><small id="player-label"></small></div><button id="leave-btn"
-            class="danger death-button" type="button">Muerto</button>
+          <div class="game-heading"><strong id="game-label">Partida</strong><small id="player-label"></small></div>
+          <div class="game-toolbar-actions">
+            <span id="connection-pill" class="pill offline">Sin conexión</span>
+            <button id="leave-btn" class="danger death-button" type="button">Muerto</button>
+          </div>
         </div>
         <div id="map" aria-label="Mapa de la partida"></div>
         <div class="map-actions"><button id="locate-btn" class="secondary" type="button">◎ Mi posición</button><button
