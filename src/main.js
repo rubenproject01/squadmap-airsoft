@@ -59,6 +59,9 @@ function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
 function applySquadTheme() {
   const squad = squadFor(state.uid);
   const tint = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+  const background = SQUAD_DARK_COLORS[squad] || SQUAD_DARK_COLORS.alfa;
+
+document.body.style.setProperty("--squad-background", background);
   const panel = $("game-panel");
   if (panel) {
     panel.style.setProperty("--squad-tint", tint);
@@ -1712,4 +1715,13 @@ async function restoreCurrentGame() {
 
   }
 }
-restoreSession();
+// Mantener la interfaz oculta hasta recuperar Firebase y la partida.
+document.documentElement.classList.add("app-loading");
+
+restoreSession()
+  .catch((e) => {
+    console.error("Error recuperando sesión:", e);
+  })
+  .finally(() => {
+    document.documentElement.classList.remove("app-loading");
+  });
