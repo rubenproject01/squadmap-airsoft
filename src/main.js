@@ -562,37 +562,6 @@ async function startGame() {
   }
 }
 
-  showOnly("game-panel");
-
-  $("game-label").textContent =
-    `Partida ${state.game} · ${state.team === "red" ? "Rojo" : "Azul"}`;
-
-  $("player-label").textContent = state.name;
-
-  // Comprobar la publicación de presencia
-  $("gps-status").textContent = "Conectando partida…";
-
-  try {
-    await publishPresence();
-  } catch (e) {
-    console.error("Error publicando presencia:", e);
-
-    $("gps-status").textContent = "Error de conexión";
-
-    toast(`Error Firebase: ${e.message}`);
-    return;
-  }
-
-  // Suscribirse a los jugadores y marcadores
-  subscribeGame();
-
-  // Iniciar GPS
-  $("gps-status").textContent = "Iniciando GPS…";
-
-  startGps();
-
-  toast("¡La partida ha comenzado!");
-}
 async function publishPresence() {
 
   const r = dbRef(
@@ -613,7 +582,6 @@ async function publishPresence() {
     online: false,
     lastSeen: serverTimestamp()
   });
-
 }
 function subscribeGame() {
   unsub(state.gameUnsubs);
