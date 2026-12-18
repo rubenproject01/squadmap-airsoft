@@ -192,6 +192,13 @@
     </main>
     <footer>SquadMap Airsoft · Proyecto gratuito · Datos privados de partida</footer>
   </div>
+  <dialog id="death-confirm-dialog" class="death-dialog" aria-labelledby="death-confirm-title">
+    <p id="death-confirm-title">¿Confirmas que estas MUERTO en esta partida?</p>
+    <div class="death-dialog-actions">
+      <button id="death-confirm-cancel" class="quiet" type="button">Cancelar</button>
+      <button id="death-confirm-accept" class="danger" type="button">Aceptar</button>
+    </div>
+  </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="./src/main.js"></script>
 </body>

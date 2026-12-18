@@ -29,3 +29,11 @@
 .death-button{background:#a52f35;color:#fff;min-width:92px;border:1px solid #ff9a9a;box-shadow:0 2px 10px #0005}
 .death-button:disabled{opacity:1;background:#5b3435;color:#ffe1e1;cursor:default}
 .death-button.death-confirmed{background:#39443d;border-color:#a9b8ac}
+
+/* Tema de la escuadra y confirmación de muerte integrada en la aplicación */
+#game-panel { background: linear-gradient(145deg, color-mix(in srgb, var(--squad-tint, #4f9d69) 18%, #1a2820), #1a2820 58%); transition: background .2s ease; }
+.death-dialog { width: min( calc(100% - 36px), 440px ); border: 1px solid #718276; border-radius: 18px; padding: 24px; color: #eef4ef; background: #1a2820; box-shadow: 0 24px 80px #000b; }
+.death-dialog::backdrop { background: #0009; }
+.death-dialog p { margin: 0 0 24px; font-size: 19px; line-height: 1.45; font-weight: 700; }
+.death-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.death-dialog-actions button { min-width: 105px; }

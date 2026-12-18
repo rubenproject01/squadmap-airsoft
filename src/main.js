@@ -50,6 +50,35 @@ const state = {
   started: false,
   dead: false,
 };
+const SQUAD_COLORS = { alfa: "#4f9d69", beta: "#c7a747", charlie: "#8b6bb1" };
+const SQUAD_DARK_COLORS = { alfa: "#244b32", beta: "#66551f", charlie: "#443258" };
+function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
+function applySquadTheme() {
+  const squad = squadFor(state.uid);
+  const tint = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+  $("game-panel").style.setProperty("--squad-tint", tint);
+  $("game-panel").dataset.squad = squad;
+}
+function askDeathConfirmation() {
+  const dialog = $("death-confirm-dialog");
+  if (!dialog?.showModal) return Promise.resolve(window.confirm("¿Confirmas que estas MUERTO en esta partida?"));
+  return new Promise((resolve) => {
+    const finish = (accepted) => {
+      dialog.close();
+      $("death-confirm-accept").removeEventListener("click", accept);
+      $("death-confirm-cancel").removeEventListener("click", cancel);
+      dialog.removeEventListener("cancel", onCancel);
+      resolve(accepted);
+    };
+    const accept = () => finish(true);
+    const cancel = () => finish(false);
+    const onCancel = (event) => { event.preventDefault(); finish(false); };
+    $("death-confirm-accept").addEventListener("click", accept);
+    $("death-confirm-cancel").addEventListener("click", cancel);
+    dialog.addEventListener("cancel", onCancel);
+    dialog.showModal();
+  });
+}
 let toastTimer;
 const esc = (v) =>
   String(v ?? "").replace(
@@ -462,6 +491,13 @@ function subscribeSquads() {
     (s) => {
       state.squads = s.val() || {};
       renderLobby();
+      if (state.captains?.[state.team] === state.uid) {
+        for (const [uid, player] of Object.entries(state.lobby || {})) {
+          if (player?.team === state.team && !state.squads[uid]) {
+            set(dbRef(`games/${state.game}/squads/${state.team}/${uid}`), "alfa").catch((e) => toast(`No se pudo asignar Alfa por defecto: ${e.message}`));
+          }
+        }
+      }
     },
     (e) => {
       $("squad-status").textContent = e.message;
@@ -478,7 +514,7 @@ function renderLobby() {
       (s) =>
         `<div class="squad-box"><strong>${s}</strong>${
           mine
-            .filter(([uid]) => state.squads[uid] === s.toLowerCase())
+            .filter(([uid]) => squadFor(uid) === s.toLowerCase())
             .map(([, p]) => `<div>${esc(p.name)}</div>`)
             .join("")
         }</div>`,
@@ -493,7 +529,7 @@ function renderLobby() {
     $("captain-assignments").innerHTML = mine
       .map(
         ([uid, p]) =>
-          `<label>${esc(p.name)}<select data-squad-uid="${esc(uid)}"><option value=""></option>${["alfa", "beta", "charlie"].map((x) => `<option value="${x}" ${state.squads[uid] === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>`,
+          `<label>${esc(p.name)}<select data-squad-uid="${esc(uid)}"><option value=""></option>${["alfa", "beta", "charlie"].map((x) => `<option value="${x}" ${squadFor(uid) === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>`,
       )
       .join("");
     $("captain-assignments")
@@ -538,6 +574,7 @@ async function startGame() {
   state.started = true;
 
   showOnly("game-panel");
+  applySquadTheme();
   $("game-label").textContent = `Partida ${state.game} · ${state.team === "red" ? "Rojo" : "Azul"}`;
   $("player-label").textContent = state.dead ? `${state.name} · MUERTO` : state.name;
   $("leave-btn").textContent = state.dead ? "Muerto ✓" : "Muerto";
@@ -655,14 +692,14 @@ function startGps() {
       state.currentLocation = { lat, lng };
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
       $("last-position").textContent = new Date().toLocaleTimeString();
-      const mySquad = state.squads?.[state.uid] || "";
-      const squadColors = { alfa: "#ef4444", beta: "#2388d1", charlie: "#22a06b" };
+      const mySquad = squadFor(state.uid);
+      applySquadTheme();
       addOrUpdateMarker(`player-${state.uid}`, {
         lat,
         lng,
         team: state.team,
         squad: mySquad,
-        color: squadColors[mySquad] || (state.team === "red" ? "#ef4444" : "#2388d1"),
+        color: SQUAD_DARK_COLORS[mySquad] || SQUAD_DARK_COLORS.alfa,
         name: state.name,
       });
       try {
@@ -793,11 +830,11 @@ function makeMap() {
 function renderTeamPlayerMarkers() {
   const seen = new Set();
   let count = 0;
-  const squadColors = { alfa: "#ef4444", beta: "#2388d1", charlie: "#22a06b" };
+  applySquadTheme();
   for (const [uid, p] of Object.entries(state.teamPlayerData || {})) {
     if (p?.team !== state.team) continue;
-    const squad = state.squads?.[uid] || "";
-    const color = squadColors[squad] || (state.team === "red" ? "#ef4444" : "#2388d1");
+    const squad = squadFor(uid);
+    const color = uid === state.uid ? SQUAD_DARK_COLORS[squad] : SQUAD_COLORS[squad];
     if (p?.dead === true) {
       const lat = Number.isFinite(p.deathLat) ? p.deathLat : p.lat;
       const lng = Number.isFinite(p.deathLng) ? p.deathLng : p.lng;
@@ -851,7 +888,7 @@ function removeMarker(id) {
 }
 async function confirmDeath() {
   if (!state.game || !state.started || !state.uid || state.dead) return;
-  const confirmed = window.confirm("¿Confirmas que estas MUERTO en esta partida?");
+  const confirmed = await askDeathConfirmation();
   if (!confirmed) return;
 
   try {
