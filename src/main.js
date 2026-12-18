@@ -977,21 +977,21 @@ async function watchAdminGame() {
       }),
     );
     state.adminGameUnsubs.push(
-      onValue(d*Ref(`games/${g}/info`), (s) => {
+      onValue(dbRef(`games/${g}/info`), (s) => {
 
-* const status = s.val()?.status;
+  const status = s.val()?.status;
 
-* $("admin-game-status").textConten* =
-    `Partida ${g}: ${status || *sin estado"}`;
+  $("admin-game-status").textContent =
+    `Partida ${g}: ${status || "sin estado"}`;
 
-  $("start-game-bt*").classList*toggle(
+  $("start-game-btn").classList.toggle(
     "hidden",
-    status*!== "waiting"
+    status !== "waiting"
   );
 
-  $("close-gam*-btn").classList.toggle(
-    "hidd*n",
-    status !== "active" && sta*us !== "waiting"
+  $("close-game-btn").classList.toggle(
+    "hidden",
+    status !== "active" && status !== "waiting"
   );
 
 }),
