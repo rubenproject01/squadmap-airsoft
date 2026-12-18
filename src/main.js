@@ -585,13 +585,18 @@ async function publishPresence() {
 }
 function subscribeGame() {
   unsub(state.gameUnsubs);
-  // D*tectar cuando el administrador fin*liza la partida
-state.gameUnsubs.*ush(
-  onValue(dbRef(`games/${g}/*nfo`), async (snap) => {
-    if *snap*val()?.status === "closed") {
-   *  await leaveGame();
-      toast(*El administrador ha finalizado la *artida.");
+// Detectar cuando el administrador finaliza la partida
+state.gameUnsubs.push(
+  onValue(dbRef(`games/${g}/info`), async (snap) => {
+
+    if (snap.val()?.status === "closed") {
+
+      await leaveGame();
+
+      toast("El administrador ha finalizado la partida.");
+
     }
+
   })
 );
   const g = state.game;
