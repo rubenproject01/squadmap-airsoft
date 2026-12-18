@@ -497,15 +497,26 @@ async function startGame() {
   toast("¡La partida ha comenzado!");
 }
 async function publishPresence() {
-  const r = dbRef(`games/${state.game}/players/${state.uid}`);
-  await onDisconnect(r).update({ online: false, lastSeen: serverTimestamp() });
+
+  const r = dbRef(
+    `games/${state.game}/players/${state.uid}`
+  );
+
+  // 1. Publicar primero el jugador
   await set(r, {
     uid: state.uid,
     name: state.name,
     team: state.team,
     online: true,
-    lastSeen: serverTimestamp(),
+    lastSeen: serverTimestamp()
   });
+
+  // 2. Configurar desconexión después de crear el registro
+  await onDisconnect(r).update({
+    online: false,
+    lastSeen: serverTimestamp()
+  });
+
 }
 function subscribeGame() {
   unsub(state.gameUnsubs);
