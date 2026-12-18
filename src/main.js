@@ -567,7 +567,7 @@ async function startGame() {
 async function publishPresence() {
 
   const r = dbRef(
-    `games/${state.game}/players/${state.uid}`
+    `games/${state.game}/teamPlayers/${state.team}/${state.uid}`
   );
 
   // 1. Publicar primero el jugador
@@ -600,7 +600,7 @@ function subscribeGame() {
     })
   );
   state.gameUnsubs.push(
-    onValue(dbRef(`games/${g}/players`), (s) => {
+    onValue(dbRef(`games/${g}/teamPlayers/${state.team}`), (s) => {
       const players = s.val() || {},
         seen = new Set();
       let count = 0;
@@ -665,7 +665,7 @@ function startGps() {
         name: state.name,
       });
       try {
-        await update(dbRef(`games/${state.game}/players/${state.uid}`), {
+        await update(dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`), {
           lat,
           lng,
           accuracy,
@@ -825,7 +825,7 @@ async function leaveGame(silent = false) {
     squadUnsub = null;
   }
   if (state.game && state.started && state.uid) {
-    const r = dbRef(`games/${state.game}/players/${state.uid}`);
+    const r = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
     try {
       await update(r, { online: false, lastSeen: serverTimestamp() });
       await onDisconnect(r).cancel();
