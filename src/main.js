@@ -19,7 +19,8 @@ import {
   get,
   runTransaction
 } from "./firebase.js";
-import "./style.css";
+// Los estilos se cargan desde el <link> de index.html para funcionar también
+// cuando GitHub Pages sirve la rama main directamente sin compilar Vite.
 const ADMIN_UID = "iEnHEWE4qNd7yFYEnJV9seoeQpp2";
 const $ = (id) => document.getElementById(id);
 const state = {
