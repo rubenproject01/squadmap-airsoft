@@ -641,16 +641,43 @@ function subscribeGame() {
 
   const g = state.game;
 
-  // Detectar cuando el administrador finaliza la partida
+
+  // Detectar cualquier finalización de partida:
+  // manual por administrador o automática por eliminación.
   state.gameUnsubs.push(
-    onValue(dbRef(`games/${g}/info`), async (snap) => {
-      if (snap.val()?.status === "closed") {
+    onValue(dbRef(`games/${g}/info/status`), async (snap) => {
+      if (snap.val() !== "closed") return;
+
+      // Evitar ejecutar el cierre varias veces.
+      if (state.gameClosing) return;
+      state.gameClosing = true;
+
+      try {
+        const resultSnap = await get(
+          dbRef(`games/${g}/result`)
+        );
+
+        const result = resultSnap.val();
+
+        if (result) {
+          showGameResult(result);
+        }
+
         await leaveGame();
-        toast("El administrador ha finalizado la partida.");
+
+        if (result) {
+          toast("Partida finalizada. Se ha determinado el equipo ganador.");
+        } else {
+          toast("El administrador ha finalizado la partida.");
+        }
+
+      } catch (e) {
+        console.error("Error procesando el cierre:", e);
+        toast("La partida ha terminado, pero hubo un problema al salir.");
       }
     })
   );
-  state.teamPlayerData = {};
+
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/teamStatus`), (s) => {
       checkGameWinner(s.val() || {}).catch((e) => console.error("No se pudo comprobar el ganador:", e));
@@ -1082,24 +1109,58 @@ async function confirmDeath() {
   }
 }
 
+
 async function leaveGame(silent = false) {
+  const game = state.game;
+  const team = state.team;
+  const uid = state.uid;
+  const wasStarted = state.started;
+
   if (state.watchId !== null) {
     navigator.geolocation.clearWatch(state.watchId);
     state.watchId = null;
   }
+
   unsub(state.lobbyUnsubs);
   unsub(state.gameUnsubs);
+
   if (squadUnsub) {
     squadUnsub();
     squadUnsub = null;
   }
-  if (state.game && state.started && state.uid) {
-    const r = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
+
+  // Desconectar al jugador del mapa.
+  if (game && wasStarted && uid) {
+    const playerRef = dbRef(
+      `games/${game}/teamPlayers/${team}/${uid}`
+    );
+
     try {
-      await update(r, { online: false, lastSeen: serverTimestamp() });
-      await onDisconnect(r).cancel();
-    } catch {}
+      await onDisconnect(playerRef).cancel();
+      await update(playerRef, {
+        online: false,
+        lastSeen: serverTimestamp()
+      });
+    } catch (e) {
+      console.warn("No se pudo actualizar la presencia:", e);
+    }
   }
+
+  // Liberar la reserva para poder entrar en otra partida.
+  if (game && uid) {
+    try {
+      const reservationRef = dbRef(`playerCurrentGame/${uid}`);
+      const reservationSnap = await get(reservationRef);
+
+      if (reservationSnap.val() === game) {
+        await set(reservationRef, null);
+      }
+    } catch (e) {
+      console.error("No se pudo liberar la reserva:", e);
+      toast("No se pudo liberar tu reserva. Contacta con el administrador.");
+    }
+  }
+
   state.game = "";
   state.team = "";
   state.started = false;
@@ -1107,12 +1168,18 @@ async function leaveGame(silent = false) {
   state.currentLocation = null;
   state.mapClick = null;
   state.placingEnemy = false;
-  for (const id of [...state.markers.keys()]) removeMarker(id);
+  state.gameClosing = false;
+
+  for (const id of [...state.markers.keys()]) {
+    removeMarker(id);
+  }
+
   if (!silent) {
     showOnly("setup-panel");
     toast("Has salido de la partida.");
   }
 }
+
 async function adminLogin() {
   try {
     const a = await signInAdmin(
