@@ -7,7 +7,8 @@ import {
   signOut,
   onAuthStateChanged,
   updatePassword,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  createUserWithEmailAndPassword
 } from "firebase/auth";
 
 import {
