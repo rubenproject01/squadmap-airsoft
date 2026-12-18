@@ -585,6 +585,15 @@ async function publishPresence() {
 }
 function subscribeGame() {
   unsub(state.gameUnsubs);
+  // D*tectar cuando el administrador fin*liza la partida
+state.gameUnsubs.*ush(
+  onValue(dbRef(`games/${g}/*nfo`), async (snap) => {
+    if *snap*val()?.status === "closed") {
+   *  await leaveGame();
+      toast(*El administrador ha finalizado la *artida.");
+    }
+  })
+);
   const g = state.game;
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/players`), (s) => {
@@ -963,14 +972,24 @@ async function watchAdminGame() {
       }),
     );
     state.adminGameUnsubs.push(
-      onValue(dbRef(`games/${g}/info`), (s) => {
-        $("admin-game-status").textContent =
-          `Partida ${g}: ${s.val()?.status || "sin estado"}`;
-        $("start-game-btn").classList.toggle(
-          "hidden",
-          s.val()?.status !== "waiting",
-        );
-      }),
+      onValue(d*Ref(`games/${g}/info`), (s) => {
+
+* const status = s.val()?.status;
+
+* $("admin-game-status").textConten* =
+    `Partida ${g}: ${status || *sin estado"}`;
+
+  $("start-game-bt*").classList*toggle(
+    "hidden",
+    status*!== "waiting"
+  );
+
+  $("close-gam*-btn").classList.toggle(
+    "hidd*n",
+    status !== "active" && sta*us !== "waiting"
+  );
+
+}),
     );
   } catch (e) {
     $("admin-game-status").textContent = e.message;
@@ -1008,6 +1027,84 @@ async function assignCaptain(uid, team) {
     toast(e.message);
   }
 }
+/* ============================================================
+   FINALIZAR PARTIDA Y LIBERAR JUGADORES
+============================================================ */
+
+async function closeAdminGame*) {
+
+  const game = state.adminGam*;
+
+  if (!game) {
+    toast("Selec*iona una partida.");
+    return;
+ *}
+
+  const confirmed = confirm*
+    `¿Finalizar definitivamente l* partida ${game}?\n\n` +
+    "Todo* los jugadores saldrán del mapa y *odrán entrar en otra partida."
+  )*
+
+  if (!confirmed) return;
+
+  con*t button = $("close-game-btn");
+  *utton.disabled = true;
+
+  try {
+
+ *  const infoSnap = await get(
+    * dbRef(`games/${game}/info`)
+    )*
+
+    if (!infoSnap.exists()) {
+  *   throw new Error("La partida no *xiste.");
+    }
+
+    if (info*nap.val().status === "closed")*{
+      throw new Error("La partid* ya está finalizada.");
+    }
+
+   *const lobbySnap = await get(
+     *dbRef(`games/${game}/lobby`)
+    )*
+
+    const players = lobbySnap.va*() || {};
+
+    const changes = {
+ *    [`games/${game}/info/status`]:*"closed"
+    };
+
+    // Liberar ex*lusivamente las reservas de esta p*rtida
+    for (const uid of Object*keys(players)) {
+
+      const rese*vation = await get(
+        dbRef(*playerCurrentGame/${uid}`)
+      )*
+
+      if (reservation.val() === *ame) {
+        changes[`playerCurrentGame/${uid}`] = null;
+      }
+
+ * *}
+
+    // Cierre*y liberación en una única operació*
+    await update(dbRef(""), chang*s);
+
+    toast(`Partida ${game} fi*alizada.`);
+
+  } catch (e) {
+
+    *onsole.error("Error finalizando pa*tida:", e);
+
+    toast(`No se pudo*finalizar: ${e.message}`);
+
+  } fi*ally {
+
+    button.disabled = fals*;
+
+  }
+}
+
 async function startAdminGame() {
   try {
     const g = state.adminGame,
@@ -1121,6 +1218,11 @@ if ("serviceWorker" in navigator)
   window.addEventListener("load", () =>
     navigator.serviceWorker.register("./service-worker.js").catch(() => {}),
   );
+
+$("close-ga*e-btn").addEventListener(
+  "click*,
+  closeAdminGame
+);
 /* ============================================================
    RECUPERAR PARTIDA ACTUAL
 ============================================================ */
