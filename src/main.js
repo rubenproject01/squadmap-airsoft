@@ -17,6 +17,7 @@ import {
   serverTimestamp,
   remove,
   get,
+  runTransaction
 } from "./firebase.js";
 import "./style.css";
 const ADMIN_UID = "iEnHEWE4qNd7yFYEnJV9seoeQpp2";
@@ -206,6 +207,7 @@ async function restoreSession() {
     state.email = s.user.email;
     $("player-email").value = state.email;
     showPlayerSession(snap.val());
+    await restoreCurrentGame();
   } catch (e) {
     $("player-login-status").textContent =
       `No se pudo recuperar la sesión: ${e.message}`;
@@ -241,6 +243,63 @@ async function savePassword() {
         : e.message;
   }
 }
+/* ============================================================
+   PARTIDA ÚNICA POR JUGADOR
+============================================================ */
+
+async function getCurrentGame(uid) {
+
+  const snap = await get(
+    dbRef(`playerCurrentGame/${uid}`)
+  );
+
+  return snap.exists() ? snap.val() : null;
+}
+
+async function reserveGame(uid, game) {
+
+  const result = await runTransaction(
+    dbRef(`playerCurrentGame/${uid}`),
+    current => {
+
+      if (current === null || current === game) {
+        return game;
+      }
+
+      return;
+    },
+    {
+      applyLocally: false
+    }
+  );
+
+  if (!result.committed) {
+    throw new Error(
+      "Ya tienes otra partida asignada. Debe cerrarse antes de entrar en una nueva."
+    );
+  }
+}
+
+async function releaseGame(uid, game) {
+
+  const result = await runTransaction(
+    dbRef(`playerCurrentGame/${uid}`),
+    current => {
+
+      if (current === game) {
+        return null;
+      }
+
+      return;
+    },
+    {
+      applyLocally: false
+    }
+  );
+
+  return result.committed;
+}
+
 async function joinGame() {
   const g = code($("game-code").value);
   $("setup-error").textContent = "";
@@ -283,6 +342,7 @@ async function chooseTeam(team) {
       info = await get(dbRef(`games/${g}/info`));
     if (info.val()?.status !== "waiting")
       throw Error("La partida ya no está en espera.");
+    await reserveGame(state.uid, g);
     await set(dbRef(`games/${g}/lobby/${state.uid}`), {
       name: state.name,
       team,
@@ -456,7 +516,10 @@ function renderLobby() {
   }
 }
 async function startGame() {
+
   if (!state.game || !state.uid) return;
+
+  state.started = true;
 
   unsub(state.lobbyUnsubs);
 
@@ -464,6 +527,40 @@ async function startGame() {
     squadUnsub();
     squadUnsub = null;
   }
+
+  showOnly("game-panel");
+
+  $("game-label").textContent =
+    `Partida ${state.game} · ${
+      state.team === "red" ? "Rojo" : "Azul"
+    }`;
+
+  $("player-label").textContent = state.name;
+
+  $("gps-status").textContent = "Conectando partida…";
+
+  try {
+
+    await publishPresence();
+
+    subscribeGame();
+
+    $("gps-status").textContent = "Iniciando GPS…";
+
+    startGps();
+
+    toast("Has entrado en la partida.");
+
+  } catch (e) {
+
+    console.error("Error iniciando partida:", e);
+
+    $("gps-status").textContent = "Error de conexión";
+
+    toast(`Error Firebase: ${e.message}`);
+
+  }
+}
 
   showOnly("game-panel");
 
@@ -1056,4 +1153,65 @@ if ("serviceWorker" in navigator)
   window.addEventListener("load", () =>
     navigator.serviceWorker.register("./service-worker.js").catch(() => {}),
   );
+/* ============================================================
+   RECUPERAR PARTIDA ACTUAL
+============================================================ */
+
+async function restoreCurrentGame() {
+
+  if (!state.uid || state.uid === ADMIN_UID) {
+    return;
+  }
+
+  const game = await getCurrentGame(state.uid);
+
+  if (!game) {
+    showOnly("setup-panel");
+    return;
+  }
+
+  const infoSnap = await get(
+    dbRef(`games/${game}/info`)
+  );
+
+  if (!infoSnap.exists()) {
+    showOnly("setup-panel");
+    return;
+  }
+
+  const status = infoSnap.val().status;
+
+  if (status === "closed") {
+    showOnly("setup-panel");
+    return;
+  }
+
+  const playerSnap = await get(
+    dbRef(`games/${game}/lobby/${state.uid}`)
+  );
+
+  if (!playerSnap.exists()) {
+    showOnly("setup-panel");
+    return;
+  }
+
+  state.game = game;
+  state.team = playerSnap.val().team;
+
+  if (status === "waiting") {
+
+    enterLobby();
+
+  } else if (status === "active") {
+
+    state.started = true;
+
+    await startGame();
+
+  } else {
+
+    showOnly("setup-panel");
+
+  }
+}
 restoreSession();
