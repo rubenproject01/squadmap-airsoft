@@ -95,6 +95,24 @@ export async function initializeRegistration() {
     auth
   };
 }
+// Crear cuenta de jugador con correo y contraseña
+export async function createPlayerAccount(email, password) {
+  const { auth, db } = ensureFirebase();
+
+  const credential = await createUserWithEmailAndPassword(
+    auth,
+    email,
+    password
+  );
+
+  return {
+    uid: credential.user.uid,
+    email: credential.user.email,
+    user: credential.user,
+    db,
+    auth
+  };
+}
 
 // Inicio de sesión de jugadores
 export async function signInPlayer(email, password) {
