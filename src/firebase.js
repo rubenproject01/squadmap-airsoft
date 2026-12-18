@@ -8,7 +8,8 @@ import {
   onAuthStateChanged,
   updatePassword,
   sendPasswordResetEmail,
-  createUserWithEmailAndPassword
+  createUserWithEmailAndPassword,
+  runTransaction
 } from "firebase/auth";
 
 import {
@@ -194,5 +195,6 @@ export {
   onDisconnect,
   serverTimestamp,
   remove,
-  get
+  get,
+  runTransaction
 };
