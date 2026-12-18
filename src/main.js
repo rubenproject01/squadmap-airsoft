@@ -585,21 +585,18 @@ async function publishPresence() {
 }
 function subscribeGame() {
   unsub(state.gameUnsubs);
-// Detectar cuando el administrador finaliza la partida
-state.gameUnsubs.push(
-  onValue(dbRef(`games/${g}/info`), async (snap) => {
 
-    if (snap.val()?.status === "closed") {
-
-      await leaveGame();
-
-      toast("El administrador ha finalizado la partida.");
-
-    }
-
-  })
-);
   const g = state.game;
+
+  // Detectar cuando el administrador finaliza la partida
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/info`), async (snap) => {
+      if (snap.val()?.status === "closed") {
+        await leaveGame();
+        toast("El administrador ha finalizado la partida.");
+      }
+    })
+  );
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/players`), (s) => {
       const players = s.val() || {},
@@ -1036,6 +1033,7 @@ async function assignCaptain(uid, team) {
    FINALIZAR PARTIDA Y LIBERAR JUGADORES
 ============================================================ */
 
+
 async function closeAdminGame() {
   const game = state.adminGame;
 
@@ -1077,10 +1075,33 @@ async function closeAdminGame() {
       [`games/${game}/info/status`]: "closed"
     };
 
-    // Liberar exclusivamente las reservas de esta partida
+    // Liberar las reservas de los jugadores
     for (const uid of Object.keys(players)) {
       const reservation = await get(
-    
+        dbRef(`playerCurrentGame/${uid}`)
+      );
+
+      if (reservation.val() === game) {
+        changes[`playerCurrentGame/${uid}`] = null;
+      }
+    }
+
+    // Aplicar todos los cambios
+    await update(dbRef(), changes);
+
+    toast("Partida finalizada. Todos los jugadores liberados.");
+
+    await watchAdminGame();
+
+  } catch (e) {
+    console.error("Error finalizando partida:", e);
+    toast(e.message);
+
+  } finally {
+    button.disabled = false;
+  }
+}
+
 
 async function startAdminGame() {
   try {
