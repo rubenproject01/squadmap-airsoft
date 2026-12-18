@@ -48,6 +48,7 @@
           <p id="player-login-status" class="admin-status" role="status"></p><button id="forgot-password-btn"
             class="quiet full-button" type="button">¿Has olvidado tu contraseña?</button><button id="show-register-btn"
             class="secondary full-button" type="button">Solicitar acceso</button>
+          <button id="show-admin-btn" class="quiet admin-entry" type="button">Acceso administrador</button>
         </div>
         <div id="player-session" class="hidden">
           <h1>Entrar en una partida</h1>
@@ -75,21 +76,11 @@
       accept=".pmtiles,application/octet-stream"
     />
   </label>
-
-</div>                                                   
 </div>
-
-<button id="change-password-btn" class="quiet full-button"
- type="button">Cambiar contraseña</button>
-
-<button id="player-logout-btn" class="quiet full-button"
- type="button">Cerrar sesión</button>
-
-<button id="show-admin-btn" class="quiet admin-entry"
- type="button">Acceso administrador</button>
-
-</div>
-</section>
+          <button id="change-password-btn" class="quiet full-button" type="button">Cambiar contraseña</button>
+          <button id="player-logout-btn" class="quiet full-button" type="button">Cerrar sesión</button>
+        </div>
+      </section>
       <section id="register-panel" class="panel hidden">
         <h1>Solicitar acceso</h1>
         <p class="muted">Crea tu cuenta. El administrador asignará tu nombre de guerra y aprobará tu acceso.</p>
@@ -189,7 +180,7 @@
       <section id="game-panel" class="game-panel hidden">
         <div class="game-toolbar">
           <div><strong id="game-label">Partida</strong><small id="player-label"></small></div><button id="leave-btn"
-            class="quiet" type="button">Salir</button>
+            class="danger death-button" type="button">Muerto</button>
         </div>
         <div id="map" aria-label="Mapa de la partida"></div>
         <div class="map-actions"><button id="locate-btn" class="secondary" type="button">◎ Mi posición</button><button
