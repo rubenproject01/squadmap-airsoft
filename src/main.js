@@ -112,6 +112,7 @@ function clearPlayerSession() {
   $("player-session").classList.add("hidden");
   $("logged-player-name").textContent = "";
   $("player-password").value = "";
+  $("player-login-form").classList.remove("hidden");
 }
 
 function showPlayerSession(profile) {
@@ -120,6 +121,7 @@ function showPlayerSession(profile) {
   $("logged-player-name").textContent = profile.nickname;
   $("player-session").classList.remove("hidden");
   $("player-login-status").textContent = `Sesión iniciada como ${profile.nickname}.`;
+  $("player-login-form").classList.add("hidden");
 }
 
 /* ============================================================
