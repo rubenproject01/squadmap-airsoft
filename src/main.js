@@ -32,7 +32,9 @@ const state = {
   watchId: null,
   currentLocation: null,
   mapClick: null,
+  placingEnemy: false,
   markers: new Map(),
+  markerExpiries: new Map(),
   gameUnsubs: [],
   adminUnsubs: [],
   adminGameUnsubs: [],
@@ -615,26 +617,33 @@ function subscribeGame() {
       $("member-count").textContent = String(count);
     }),
   );
-  state.gameUnsubs.push(
-    onValue(dbRef(`games/${g}/enemies`), (s) => {
-      const seen = new Set();
-      for (const [id, m] of Object.entries(s.val() || {})) {
-        const key = `enemy-${id}`;
-        if (m?.expiresAt > Date.now()) {
-          seen.add(key);
-          addOrUpdateMarker(key, { ...m, kind: "enemy" });
-          setTimeout(
-            () => {
-              if (Date.now() >= m.expiresAt) removeMarker(key);
-            },
-            Math.max(0, m.expiresAt - Date.now()),
-          );
+  // Las marcas se consultan únicamente en la rama del equipo del jugador.
+  for (const kind of ["help", "enemy"]) {
+    state.gameUnsubs.push(
+      onValue(dbRef(`games/${g}/teamMarks/${state.team}/${kind}`), (s) => {
+        const seen = new Set();
+        for (const [uid, mark] of Object.entries(s.val() || {})) {
+          const key = `${kind}-${uid}`;
+          if (mark?.expiresAt > Date.now()) {
+            seen.add(key);
+            addOrUpdateMarker(key, { ...mark, kind });
+            state.markerExpiries.set(key, mark.expiresAt);
+            setTimeout(() => {
+              if (state.markerExpiries.get(key) === mark.expiresAt && Date.now() >= mark.expiresAt) {
+                removeMarker(key);
+                state.markerExpiries.delete(key);
+              }
+            }, Math.max(0, mark.expiresAt - Date.now()));
+          }
         }
-      }
-      for (const id of state.markers.keys())
-        if (id.startsWith("enemy-") && !seen.has(id)) removeMarker(id);
-    }),
-  );
+        for (const id of state.markers.keys())
+          if (id.startsWith(`${kind}-`) && !seen.has(id)) {
+          removeMarker(id);
+          state.markerExpiries.delete(id);
+        }
+      }, (e) => toast(`Error leyendo marcas ${kind}: ${e.message}`)),
+    );
+  }
 }
 function startGps() {
   if (!navigator.geolocation) {
@@ -674,29 +683,48 @@ function startGps() {
     { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
   );
 }
-async function markEnemy(seconds) {
-  if (!state.game || !state.started) return;
-  if (!state.mapClick && state.currentLocation)
-    state.mapClick = [state.currentLocation.lng, state.currentLocation.lat];
-  if (!state.mapClick) {
-    toast("Toca primero el mapa.");
+async function placeTeamMark(kind, coordinates) {
+  if (!state.game || !state.started || !state.uid || !state.team) return;
+  if (!coordinates) {
+    toast(kind === "help" ? "Esperando una ubicación GPS válida." : "Selecciona un punto del mapa.");
     return;
   }
-  const [lng, lat] = state.mapClick;
+  const [lng, lat] = coordinates;
+  const expiresAt = Date.now() + 90000;
+  const markRef = dbRef(`games/${state.game}/teamMarks/${state.team}/${kind}/${state.uid}`);
   try {
-    await set(dbRef(`games/${state.game}/enemies/${crypto.randomUUID()}`), {
-      lat,
-      lng,
-      createdAt: serverTimestamp(),
-      expiresAt: Date.now() + seconds * 1000,
-      createdBy: state.uid,
-      team: state.team,
-    });
-    state.mapClick = null;
-    toast(`Marca compartida ${seconds} segundos.`);
+    const result = await runTransaction(markRef, (current) => {
+      // Cada jugador solo puede tener una marca activa de cada tipo.
+      if (current && Number(current.expiresAt) > Date.now()) return;
+      return {
+        lat,
+        lng,
+        createdAt: Date.now(),
+        expiresAt,
+        createdBy: state.uid,
+        team: state.team,
+      };
+    }, { applyLocally: false });
+    if (!result.committed) {
+      toast(`Ya tienes una marca ${kind === "help" ? "Ayuda" : "Enemigo"} activa. Espera a que caduque.`);
+      return;
+    }
+    toast(`${kind === "help" ? "Ayuda" : "Enemigo"} colocada durante 90 segundos.`);
   } catch (e) {
-    toast(e.message);
+    toast(`No se pudo colocar la marca: ${e.message}`);
   }
+}
+function markHelp() {
+  if (!state.currentLocation) {
+    toast("Todavía no tenemos tu GPS. Espera a que se localice tu posición.");
+    return;
+  }
+  placeTeamMark("help", [state.currentLocation.lng, state.currentLocation.lat]);
+}
+function armEnemyMark() {
+  if (!state.game || !state.started) return;
+  state.placingEnemy = true;
+  toast("Modo Enemigo activado: selecciona el punto en el mapa.");
 }
 function makeMap() {
   const protocol = new Protocol();
@@ -754,9 +782,11 @@ function makeMap() {
     });
   });
   state.map.on("click", (e) => {
-    if (!state.started) return;
+    if (!state.started || !state.placingEnemy) return;
     state.mapClick = [e.lngLat.lng, e.lngLat.lat];
-    toast("Ubicación seleccionada. Elige 60 o 90 segundos.");
+    state.placingEnemy = false;
+    placeTeamMark("enemy", state.mapClick);
+    state.mapClick = null;
   });
 }
 function addOrUpdateMarker(id, p) {
@@ -764,11 +794,11 @@ function addOrUpdateMarker(id, p) {
   let m = state.markers.get(id);
   if (!m) {
     const el = document.createElement("div");
-    el.className = `map-marker ${p.kind === "enemy" ? "enemy-marker" : "player-marker"}`;
-    el.style.background =
-      p.kind === "enemy" || p.team === "red" ? "#ef4444" : "#38a7ff";
-    el.title = p.kind === "enemy" ? "Marca enemiga" : p.name || "Jugador";
+    el.className = `map-marker ${p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : "player-marker"}`;
+    el.style.background = p.team === "red" ? "#ef4444" : "#2388d1";
+    el.title = p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.name || "Jugador";
     if (p.kind === "enemy") el.textContent = "!";
+    if (p.kind === "help") el.textContent = "SOS";
     m = new maplibregl.Marker({ element: el })
       .setLngLat([p.lng, p.lat])
       .addTo(state.map);
@@ -781,6 +811,7 @@ function removeMarker(id) {
     m.remove();
     state.markers.delete(id);
   }
+  state.markerExpiries?.delete(id);
 }
 async function leaveGame(silent = false) {
   if (state.watchId !== null) {
@@ -805,6 +836,7 @@ async function leaveGame(silent = false) {
   state.started = false;
   state.currentLocation = null;
   state.mapClick = null;
+  state.placingEnemy = false;
   for (const id of [...state.markers.keys()]) removeMarker(id);
   if (!silent) {
     showOnly("setup-panel");
@@ -1201,8 +1233,8 @@ $("admin-logout-btn").addEventListener("click", logout);
 $("create-game-btn").addEventListener("click", createGame);
 $("admin-watch-btn").addEventListener("click", watchAdminGame);
 $("start-game-btn").addEventListener("click", startAdminGame);
-$("enemy-60-btn").addEventListener("click", () => markEnemy(60));
-$("enemy-90-btn").addEventListener("click", () => markEnemy(90));
+$("enemy-mark-btn").addEventListener("click", armEnemyMark);
+$("help-mark-btn").addEventListener("click", markHelp);
 $("locate-btn").addEventListener("click", () => {
   if (state.currentLocation)
     state.map.flyTo({
