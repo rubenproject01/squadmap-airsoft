@@ -933,29 +933,80 @@ function formatMatchDuration(ms) {
     : `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+
 async function checkGameWinner(teamStatus) {
   if (!state.game || state.gameOver || !state.uid) return;
+
   const teams = ["red", "blue"];
-  const rosters = Object.fromEntries(teams.map((team) => [team, Object.values(teamStatus?.[team] || {})]));
-  if (teams.some((team) => rosters[team].length === 0)) return;
-  const eliminated = teams.filter((team) => rosters[team].every((player) => player?.alive === false));
+
+  const rosters = Object.fromEntries(
+    teams.map(team => [
+      team,
+      Object.values(teamStatus?.[team] || {})
+    ])
+  );
+
+  // No finalizar si falta alguno de los equipos.
+  if (teams.some(team => rosters[team].length === 0)) return;
+
+  const eliminated = teams.filter(team =>
+    rosters[team].every(player => player?.alive === false)
+  );
+
   if (eliminated.length === 0) return;
-  const winnerTeam = eliminated.length === 2 ? "draw" : (eliminated[0] === "red" ? "blue" : "red");
-  const survivors = winnerTeam === "draw" ? [] : rosters[winnerTeam]
-    .filter((player) => player?.alive === true)
-    .map((player) => ({ uid: player.uid, name: player.name || "Jugador", squad: player.squad || "alfa" }));
+
+  const winnerTeam = eliminated.length === 2
+    ? "draw"
+    : eliminated[0] === "red" ? "blue" : "red";
+
+  const survivors = winnerTeam === "draw"
+    ? []
+    : rosters[winnerTeam]
+        .filter(player => player?.alive === true)
+        .map(player => ({
+          uid: player.uid,
+          name: player.name || "Jugador",
+          squad: player.squad || "alfa"
+        }));
+
   const endedAt = Date.now();
-  const resultRef = dbRef(`games/${state.game}/result`);
+
   const result = {
     winnerTeam,
     loserTeam: winnerTeam === "draw" ? "draw" : eliminated[0],
     survivors,
     startedAt: state.gameStartedAt || endedAt,
     endedAt,
-    durationMs: Math.max(0, endedAt - (state.gameStartedAt || endedAt)),
+    durationMs: Math.max(
+      0,
+      endedAt - (state.gameStartedAt || endedAt)
+    )
   };
-  await runTransaction(resultRef, (current) => current ? undefined : result, { applyLocally: false });
+
+  try {
+    const resultRef = dbRef(`games/${state.game}/result`);
+
+    const transaction = await runTransaction(
+      resultRef,
+      current => current ? undefined : result,
+      { applyLocally: false }
+    );
+
+    // Solo quien haya guardado el resultado cierra la partida.
+    if (transaction.committed) {
+      await set(
+        dbRef(`games/${state.game}/info/status`),
+        "closed"
+      );
+
+      console.log("Partida finalizada automáticamente.");
+    }
+
+  } catch (e) {
+    console.error("Error al finalizar automáticamente:", e);
+  }
 }
+
 
 function showGameResult(result) {
   state.gameOver = true;
@@ -1359,7 +1410,19 @@ async function startAdminGame() {
     }
 
     const players = Object.entries(state.adminLobby || {});
+const redCount = players.filter(
+  ([uid, player]) => player.team === "red"
+).length;
 
+const blueCount = players.filter(
+  ([uid, player]) => player.team === "blue"
+).length;
+
+if (redCount === 0 || blueCount === 0) {
+  throw new Error(
+    "No se puede iniciar la partida: debe haber al menos un jugador en el equipo rojo y uno en el azul."
+  );
+}
     if (!players.length) {
       throw Error("No hay jugadores en la sala.");
     }
