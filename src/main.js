@@ -1196,8 +1196,8 @@ if ("serviceWorker" in navigator)
     navigator.serviceWorker.register("./service-worker.js").catch(() => {}),
   );
 
-$("close-ga*e-btn").addEventListener(
-  "click*,
+$("close-game-btn").addEventListener(
+  "click",
   closeAdminGame
 );
 /* ============================================================
