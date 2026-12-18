@@ -1036,79 +1036,51 @@ async function assignCaptain(uid, team) {
    FINALIZAR PARTIDA Y LIBERAR JUGADORES
 ============================================================ */
 
-async function closeAdminGame*) {
-
-  const game = state.adminGam*;
+async function closeAdminGame() {
+  const game = state.adminGame;
 
   if (!game) {
-    toast("Selec*iona una partida.");
+    toast("Selecciona una partida.");
     return;
- *}
+  }
 
-  const confirmed = confirm*
-    `¿Finalizar definitivamente l* partida ${game}?\n\n` +
-    "Todo* los jugadores saldrán del mapa y *odrán entrar en otra partida."
-  )*
+  const confirmed = confirm(
+    `¿Finalizar definitivamente la partida ${game}?\n\n` +
+    "Todos los jugadores saldrán del mapa y podrán entrar en otra partida."
+  );
 
   if (!confirmed) return;
 
-  con*t button = $("close-game-btn");
-  *utton.disabled = true;
+  const button = $("close-game-btn");
+  button.disabled = true;
 
   try {
-
- *  const infoSnap = await get(
-    * dbRef(`games/${game}/info`)
-    )*
+    const infoSnap = await get(
+      dbRef(`games/${game}/info`)
+    );
 
     if (!infoSnap.exists()) {
-  *   throw new Error("La partida no *xiste.");
+      throw new Error("La partida no existe.");
     }
 
-    if (info*nap.val().status === "closed")*{
-      throw new Error("La partid* ya está finalizada.");
+    if (infoSnap.val().status === "closed") {
+      throw new Error("La partida ya está finalizada.");
     }
 
-   *const lobbySnap = await get(
-     *dbRef(`games/${game}/lobby`)
-    )*
+    const lobbySnap = await get(
+      dbRef(`games/${game}/lobby`)
+    );
 
-    const players = lobbySnap.va*() || {};
+    const players = lobbySnap.val() || {};
 
     const changes = {
- *    [`games/${game}/info/status`]:*"closed"
+      [`games/${game}/info/status`]: "closed"
     };
 
-    // Liberar ex*lusivamente las reservas de esta p*rtida
-    for (const uid of Object*keys(players)) {
-
-      const rese*vation = await get(
-        dbRef(*playerCurrentGame/${uid}`)
-      )*
-
-      if (reservation.val() === *ame) {
-        changes[`playerCurrentGame/${uid}`] = null;
-      }
-
- * *}
-
-    // Cierre*y liberación en una única operació*
-    await update(dbRef(""), chang*s);
-
-    toast(`Partida ${game} fi*alizada.`);
-
-  } catch (e) {
-
-    *onsole.error("Error finalizando pa*tida:", e);
-
-    toast(`No se pudo*finalizar: ${e.message}`);
-
-  } fi*ally {
-
-    button.disabled = fals*;
-
-  }
-}
+    // Liberar exclusivamente las reservas de esta partida
+    for (const uid of Object.keys(players)) {
+      const reservation = await get(
+    
 
 async function startAdminGame() {
   try {
