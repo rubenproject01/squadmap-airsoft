@@ -9,7 +9,23 @@
   <meta name="description" content="Mapa privado de equipo para partidas de airsoft." />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <!-- Estilos explícitos: permiten servir el repositorio desde la raíz de GitHub Pages -->
+  <link rel="stylesheet" href="./src/style.css" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" />
+  <!-- GitHub Pages en modo Deploy from a branch sirve el código fuente sin compilar Vite.
+       Este import map resuelve las dependencias bare del main.js en ese modo.
+       Vite seguirá empaquetándolas normalmente cuando se publique desde dist. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "maplibre-gl": "https://esm.sh/maplibre-gl@5.6.2",
+        "pmtiles": "https://esm.sh/pmtiles@4.3.0",
+        "firebase/app": "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",
+        "firebase/auth": "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",
+        "firebase/database": "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js"
+      }
+    }
+  </script>
   <title>SquadMap Airsoft</title>
 </head>
 
