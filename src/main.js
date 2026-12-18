@@ -10,6 +10,7 @@ import {
   signOutCurrentUser,
   changePassword,
   resetPassword,
+  createPlayerAccount,
   dbRef,
   set,
   update,
@@ -127,7 +128,10 @@ function showPlayerSession(profile) {
 
 async function registerPlayer() {
   const status = $("register-status");
+
   const email = $("register-email").value.trim().toLowerCase();
+  const password = $("register-password").value;
+  const confirm = $("register-password-confirm").value;
 
   status.textContent = "";
 
@@ -136,50 +140,82 @@ async function registerPlayer() {
     return;
   }
 
+  if (password.length < 6) {
+    status.textContent = "La contraseña debe tener al menos 6 caracteres.";
+    return;
+  }
+
+  if (password !== confirm) {
+    status.textContent = "Las contraseñas no coinciden.";
+    return;
+  }
+
   const button = $("register-btn");
   button.disabled = true;
 
   try {
-    const s = await initializeRegistration();
+    let session;
 
-    if (!s.user.isAnonymous) {
-      throw new Error(
-        "Ya existe una sesión iniciada. Cierra sesión antes de solicitar otro registro."
-      );
+    try {
+      session = await createPlayerAccount(email, password);
+    } catch (error) {
+      if (error.code !== "auth/email-already-in-use") {
+        throw error;
+      }
+
+      // Permite recuperar una solicitud si la cuenta
+      // ya existe y el jugador conoce su contraseña.
+      session = await signInPlayer(email, password);
     }
 
-    state.db = s.db;
+    state.db = session.db;
 
-    const requestRef = dbRef(`registrationRequests/${s.uid}`);
+    const profileSnap = await get(
+      dbRef(`profiles/${session.uid}`)
+    );
+
+    if (profileSnap.exists()) {
+      status.textContent = profileSnap.val().active === true
+        ? "Tu cuenta ya está aprobada. Puedes iniciar sesión."
+        : "Tu cuenta existe, pero está desactivada.";
+
+      await signOutCurrentUser();
+      return;
+    }
+
+    const requestRef = dbRef(
+      `registrationRequests/${session.uid}`
+    );
+
     const existing = await get(requestRef);
 
     if (existing.exists()) {
-      const request = existing.val();
+      status.textContent =
+        "Ya tienes una solicitud pendiente de aprobación.";
 
-      if (request.status === "pending") {
-        status.textContent = "Ya tienes una solicitud pendiente de aprobación.";
-        return;
-      }
-
-      if (request.status === "approved") {
-        status.textContent = "Tu solicitud ya ha sido aprobada. Puedes iniciar sesión.";
-        return;
-      }
+      await signOutCurrentUser();
+      return;
     }
 
     await set(requestRef, {
-      email,
+      email: session.user.email.toLowerCase(),
       status: "pending",
       requestedAt: serverTimestamp()
     });
 
-    status.textContent =
-      "Solicitud enviada correctamente. El administrador debe aprobar tu acceso.";
+    await signOutCurrentUser();
 
-    toast("Solicitud de acceso enviada.");
+    $("register-password").value = "";
+    $("register-password-confirm").value = "";
+
+    status.textContent =
+      "Cuenta creada y solicitud enviada. Espera la aprobación del administrador.";
+
+    toast("Solicitud enviada correctamente.");
 
   } catch (e) {
-    status.textContent = `No se pudo enviar la solicitud: ${e.message}`;
+    status.textContent =
+      `No se pudo completar el registro: ${e.message}`;
   } finally {
     button.disabled = false;
   }
@@ -853,14 +889,6 @@ function renderRequests(items) {
             />
           </label>
 
-          <label>
-            UID definitivo de Firebase Authentication
-            <input
-              id="uid-${esc(requestUid)}"
-              placeholder="Pega el UID del usuario creado"
-            />
-          </label>
-
           <small>
             Primero crea la cuenta en Firebase Authentication
             con este correo y copia su UID.
@@ -907,15 +935,9 @@ function renderRequests(items) {
 
 async function approvePlayer(requestUid, request) {
   const nickname = $(`nickname-${requestUid}`).value.trim();
-  const uid = $(`uid-${requestUid}`).value.trim();
 
   if (nickname.length < 2 || nickname.length > 24) {
     toast("Introduce un nombre de guerra de 2 a 24 caracteres.");
-    return;
-  }
-
-  if (!/^[A-Za-z0-9]{20,128}$/.test(uid) || uid === ADMIN_UID) {
-    toast("Introduce un UID válido de Firebase Authentication.");
     return;
   }
 
@@ -924,13 +946,12 @@ async function approvePlayer(requestUid, request) {
     return;
   }
 
+  if (requestUid === ADMIN_UID) {
+    toast("No puedes registrar al administrador como jugador.");
+    return;
+  }
+
   try {
-    const existing = await get(dbRef(`profiles/${uid}`));
-
-    if (existing.exists()) {
-      throw new Error("Ese UID ya tiene un perfil registrado.");
-    }
-
     const requestSnap = await get(
       dbRef(`registrationRequests/${requestUid}`)
     );
@@ -943,7 +964,15 @@ async function approvePlayer(requestUid, request) {
       throw new Error("La solicitud ya no está pendiente.");
     }
 
-    await set(dbRef(`profiles/${uid}`), {
+    const existing = await get(
+      dbRef(`profiles/${requestUid}`)
+    );
+
+    if (existing.exists()) {
+      throw new Error("Este jugador ya tiene un perfil.");
+    }
+
+    await set(dbRef(`profiles/${requestUid}`), {
       email: request.email.toLowerCase(),
       nickname,
       active: true,
@@ -951,23 +980,14 @@ async function approvePlayer(requestUid, request) {
       approvedBy: state.uid
     });
 
-    await remove(dbRef(`registrationRequests/${requestUid}`));
+    await remove(
+      dbRef(`registrationRequests/${requestUid}`)
+    );
 
     toast(`${nickname} aprobado correctamente.`);
 
   } catch (e) {
     toast(`No se pudo aprobar: ${e.message}`);
-  }
-}
-
-async function rejectPlayer(requestUid) {
-  try {
-    await remove(dbRef(`registrationRequests/${requestUid}`));
-
-    toast("Solicitud rechazada.");
-
-  } catch (e) {
-    toast(`No se pudo rechazar: ${e.message}`);
   }
 }
 
