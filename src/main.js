@@ -986,10 +986,10 @@ async function watchAdminGame() {
     status !== "waiting"
   );
 
-  $("close-game-btn").classList.toggle(
-    "hidden",
-    status !== "active" && status !== "waiting"
-  );
+$("close-game-btn").classList.toggle(
+"hidden",
+status !== "active" && status !== "waiting"
+);
 
 }),
     );
