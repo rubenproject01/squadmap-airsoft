@@ -605,6 +605,9 @@ function subscribeGame() {
         seen = new Set();
       let count = 0;
       for (const [uid, p] of Object.entries(players)) {
+        // Defensa adicional en el cliente: nunca representar registros cuyo
+        // equipo no coincida con el equipo de esta sesión.
+        if (p?.team !== state.team) continue;
         if (Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && p.online) {
           const id = `player-${uid}`;
           seen.add(id);
