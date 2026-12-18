@@ -1347,37 +1347,61 @@ async function closeAdminGame() {
 }
 
 
+
 async function startAdminGame() {
   try {
     const g = state.adminGame;
+
+    if (!g) throw Error("No hay ninguna partida seleccionada.");
+
+    if (auth.currentUser?.uid !== ADMIN_UID) {
+      throw Error("No tienes permisos de administrador.");
+    }
+
     const players = Object.entries(state.adminLobby || {});
-    if (!players.length) throw Error("No hay jugadores en la sala.");
+
+    if (!players.length) {
+      throw Error("No hay jugadores en la sala.");
+    }
+
     const startedAt = Date.now();
+
+    // Leer los equipos antes de iniciar la partida.
     const squadsSnap = await get(dbRef(`games/${g}/squads`));
     const allSquads = squadsSnap.val() || {};
+
     const changes = {
-      [`games/${g}/info/status`]: "active",
-      [`games/${g}/info/startedAt`]: startedAt,
-      [`games/${g}/result`]: null,
+      "info/status": "active",
+      "info/startedAt": startedAt,
+      "result": null
     };
+
     for (const [uid, player] of players) {
       const team = player.team;
+
       if (team !== "red" && team !== "blue") continue;
-      changes[`games/${g}/teamStatus/${team}/${uid}`] = {
+
+      changes[`teamStatus/${team}/${uid}`] = {
         uid,
         name: player.name || "Jugador",
         team,
         squad: allSquads?.[team]?.[uid] || "alfa",
         alive: true,
-        startedAt,
+        startedAt
       };
     }
-    await update(dbRef(), changes);
+
+    // Actualizar exclusivamente esta partida.
+    await update(dbRef(`games/${g}`), changes);
+
     toast("Partida iniciada. ¡Buena suerte!");
+
   } catch (e) {
-    toast(e.message);
+    console.error("Error al iniciar partida:", e);
+    toast(e.message || "Error al iniciar la partida.");
   }
 }
+
 async function installOfflineMap(e) {
   const file = e.target.files?.[0];
   if (!file) return;
