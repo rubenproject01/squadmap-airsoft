@@ -1,3 +1,4 @@
+```html
 <!doctype html>
 <html lang="es">
 
@@ -9,17 +10,27 @@
   <meta name="description" content="Mapa privado de equipo para partidas de airsoft." />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-  <!-- Estilos explícitos: permiten servir el repositorio desde la raíz de GitHub Pages -->
+
+  <!-- Estilos explícitos -->
   <link rel="stylesheet" href="./src/style.css" />
+
+  <!-- Evita mostrar el panel de acceso mientras se restaura la sesión -->
   <style>
-  html.app-loading body {
-    visibility: hidden;
-  }
-</style>
+    html.app-loading #setup-panel,
+    html.app-loading #lobby-panel,
+    html.app-loading #game-panel,
+    html.app-loading #admin-panel,
+    html.app-loading #team-panel,
+    html.app-loading #register-panel,
+    html.app-loading #password-panel,
+    html.app-loading #admin-login-panel {
+      visibility: hidden;
+    }
+  </style>
+
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" />
-  <!-- GitHub Pages en modo Deploy from a branch sirve el código fuente sin compilar Vite.
-       Este import map resuelve las dependencias bare del main.js en ese modo.
-       Vite seguirá empaquetándolas normalmente cuando se publique desde dist. -->
+
+  <!-- Import map para GitHub Pages -->
   <script type="importmap">
     {
       "imports": {
@@ -31,170 +42,296 @@
       }
     }
   </script>
+
   <title>SquadMap Airsoft</title>
 </head>
 
 <body>
   <div class="app-shell">
     <main>
+
       <section id="setup-panel" class="panel setup-panel">
         <div id="player-login-form">
           <h1>Entrar en una partida</h1>
-          <p class="muted">Inicia sesión con tu cuenta autorizada para acceder a las partidas.</p><label>Correo
-            electrónico<input id="player-email" type="email" maxlength="254" autocomplete="username"
-              placeholder="jugador@correo.com" /></label><label>Contraseña<input id="player-password" type="password"
-              autocomplete="current-password" /></label><button id="player-login-btn" class="primary"
-            type="button">Iniciar sesión</button>
-          <p id="player-login-status" class="admin-status" role="status"></p><button id="forgot-password-btn"
-            class="quiet full-button" type="button">¿Has olvidado tu contraseña?</button><button id="show-register-btn"
-            class="secondary full-button" type="button">Solicitar acceso</button>
-          <button id="show-admin-btn" class="quiet admin-entry" type="button">Acceso administrador</button>
+          <p class="muted">Inicia sesión con tu cuenta autorizada para acceder a las partidas.</p>
+
+          <label>Correo electrónico
+            <input id="player-email" type="email" maxlength="254" autocomplete="username"
+              placeholder="jugador@correo.com" />
+          </label>
+
+          <label>Contraseña
+            <input id="player-password" type="password" autocomplete="current-password" />
+          </label>
+
+          <button id="player-login-btn" class="primary" type="button">Iniciar sesión</button>
+          <p id="player-login-status" class="admin-status" role="status"></p>
+
+          <button id="forgot-password-btn" class="quiet full-button" type="button">
+            ¿Has olvidado tu contraseña?
+          </button>
+
+          <button id="show-register-btn" class="secondary full-button" type="button">
+            Solicitar acceso
+          </button>
+
+          <button id="show-admin-btn" class="quiet admin-entry" type="button">
+            Acceso administrador
+          </button>
         </div>
+
         <div id="player-session" class="hidden">
           <h1>Entrar en una partida</h1>
-          <p class="muted">Jugador autorizado: <strong id="logged-player-name"></strong></p><label>Código de
-            partida<input id="game-code" maxlength="32" autocapitalize="characters" placeholder="Ej. CAMPO01" /></label>
+          <p class="muted">Jugador autorizado: <strong id="logged-player-name"></strong></p>
+
+          <label>Código de partida
+            <input id="game-code" maxlength="32" autocapitalize="characters" placeholder="Ej. CAMPO01" />
+          </label>
+
           <p id="setup-error" class="error" role="alert"></p>
 
-<button id="join-btn" class="primary" type="button">
-  Entrar en la partida
-</button>
-            <div class="offline-row">
+          <button id="join-btn" class="primary" type="button">
+            Entrar en la partida
+          </button>
 
-  <div>
-    <strong>Mapa sin conexión</strong>
-    <small id="offline-map-status">
-      No hay mapa offline instalado
-    </small>
-  </div>
+          <div class="offline-row">
+            <div>
+              <strong>Mapa sin conexión</strong>
+              <small id="offline-map-status">No hay mapa offline instalado</small>
+            </div>
 
-  <label class="file-button">
-    Instalar archivo PMTiles
-    <input
-      id="pmtiles-file"
-      type="file"
-      accept=".pmtiles,application/octet-stream"
-    />
-  </label>
-</div>
-          <button id="change-password-btn" class="quiet full-button" type="button">Cambiar contraseña</button>
-          <button id="player-logout-btn" class="quiet full-button" type="button">Cerrar sesión</button>
+            <label class="file-button">
+              Instalar archivo PMTiles
+              <input id="pmtiles-file" type="file" accept=".pmtiles,application/octet-stream" />
+            </label>
+          </div>
+
+          <button id="change-password-btn" class="quiet full-button" type="button">
+            Cambiar contraseña
+          </button>
+
+          <button id="player-logout-btn" class="quiet full-button" type="button">
+            Cerrar sesión
+          </button>
         </div>
       </section>
+
       <section id="register-panel" class="panel hidden">
         <h1>Solicitar acceso</h1>
         <p class="muted">Crea tu cuenta. El administrador asignará tu nombre de guerra y aprobará tu acceso.</p>
-        <label>Correo electrónico<input id="register-email" type="email" maxlength="254"
-            autocomplete="email" /></label><label>Contraseña<input id="register-password" type="password" minlength="6"
-            autocomplete="new-password" placeholder="Mínimo 6 caracteres" /></label><label>Confirmar contraseña<input
-            id="register-password-confirm" type="password" minlength="6" autocomplete="new-password" /></label><button
-          id="register-btn" class="primary" type="button">Enviar solicitud</button>
-        <p id="register-status" class="admin-status" role="status"></p><button id="back-from-register-btn"
-          class="quiet full-button" type="button">Volver</button>
+
+        <label>Correo electrónico
+          <input id="register-email" type="email" maxlength="254" autocomplete="email" />
+        </label>
+
+        <label>Contraseña
+          <input id="register-password" type="password" minlength="6" autocomplete="new-password"
+            placeholder="Mínimo 6 caracteres" />
+        </label>
+
+        <label>Confirmar contraseña
+          <input id="register-password-confirm" type="password" minlength="6" autocomplete="new-password" />
+        </label>
+
+        <button id="register-btn" class="primary" type="button">Enviar solicitud</button>
+        <p id="register-status" class="admin-status" role="status"></p>
+
+        <button id="back-from-register-btn" class="quiet full-button" type="button">Volver</button>
       </section>
+
       <section id="password-panel" class="panel hidden">
-        <h1>Cambiar contraseña</h1><label>Nueva contraseña<input id="new-password" type="password" minlength="6"
-            autocomplete="new-password" /></label><label>Confirmar contraseña<input id="confirm-password"
-            type="password" minlength="6" autocomplete="new-password" /></label><button id="save-password-btn"
-          class="primary" type="button">Guardar contraseña</button>
-        <p id="password-status" class="admin-status" role="status"></p><button id="back-from-password-btn"
-          class="quiet full-button" type="button">Volver</button>
+        <h1>Cambiar contraseña</h1>
+
+        <label>Nueva contraseña
+          <input id="new-password" type="password" minlength="6" autocomplete="new-password" />
+        </label>
+
+        <label>Confirmar contraseña
+          <input id="confirm-password" type="password" minlength="6" autocomplete="new-password" />
+        </label>
+
+        <button id="save-password-btn" class="primary" type="button">Guardar contraseña</button>
+        <p id="password-status" class="admin-status" role="status"></p>
+
+        <button id="back-from-password-btn" class="quiet full-button" type="button">Volver</button>
       </section>
+
       <section id="admin-login-panel" class="panel hidden">
-        <div class="admin-heading"><span class="admin-symbol">◆</span>
+        <div class="admin-heading">
+          <span class="admin-symbol">◆</span>
           <div>
             <h1>Administración</h1>
             <p class="muted">Acceso reservado al organizador.</p>
           </div>
-        </div><label>Correo electrónico<input id="admin-email" type="email"
-            autocomplete="username" /></label><label>Contraseña<input id="admin-password" type="password"
-            autocomplete="current-password" /></label><button id="admin-login-btn" class="primary" type="button">Entrar
-          como administrador</button>
-        <p id="admin-login-error" class="error" role="alert"></p><button id="back-to-player-btn"
-          class="quiet full-button" type="button">Volver</button>
+        </div>
+
+        <label>Correo electrónico
+          <input id="admin-email" type="email" autocomplete="username" />
+        </label>
+
+        <label>Contraseña
+          <input id="admin-password" type="password" autocomplete="current-password" />
+        </label>
+
+        <button id="admin-login-btn" class="primary" type="button">
+          Entrar como administrador
+        </button>
+
+        <p id="admin-login-error" class="error" role="alert"></p>
+        <button id="back-to-player-btn" class="quiet full-button" type="button">Volver</button>
       </section>
+
       <section id="admin-panel" class="panel admin-panel hidden">
         <div class="admin-top">
-          <div><span class="eyebrow">SQUADMAP · CONTROL</span>
+          <div>
+            <span class="eyebrow">SQUADMAP · CONTROL</span>
             <h1>Panel de administración</h1>
             <p id="admin-identity" class="muted"></p>
-          </div><button id="admin-logout-btn" class="quiet" type="button">Salir</button>
+          </div>
+          <button id="admin-logout-btn" class="quiet" type="button">Salir</button>
         </div>
+
         <section class="admin-section">
           <h2>Solicitudes de registro</h2>
           <div id="requests-list" class="admin-list">Cargando solicitudes…</div>
         </section>
+
         <section class="admin-section">
-          <h2>Crear partida</h2><label>Código<input id="new-game-code" maxlength="32"
-              placeholder="Ej. CAMPO01" /></label><button id="create-game-btn" class="primary" type="button">Crear sala
-            de espera</button>
+          <h2>Crear partida</h2>
+          <label>Código
+            <input id="new-game-code" maxlength="32" placeholder="Ej. CAMPO01" />
+          </label>
+          <button id="create-game-btn" class="primary" type="button">Crear sala de espera</button>
           <p id="create-game-status" class="admin-status" role="status"></p>
         </section>
+
         <section class="admin-section">
-          <h2>Control de partida</h2><label>Código de partida<input id="admin-game-code" maxlength="32"
-              placeholder="Ej. CAMPO01" /></label><button id="admin-watch-btn" class="secondary full-button"
-            type="button">Ver sala</button>
+          <h2>Control de partida</h2>
+          <label>Código de partida
+            <input id="admin-game-code" maxlength="32" placeholder="Ej. CAMPO01" />
+          </label>
+
+          <button id="admin-watch-btn" class="secondary full-button" type="button">Ver sala</button>
           <p id="admin-game-status" class="admin-status" role="status"></p>
+
           <div id="admin-lobby" class="lobby-teams"></div>
-          <div id="admin-captains"></div><button id="start-game-btn" class="primary hidden" type="button">▶ Iniciar
-            partida</button>
-<button id="close-game-btn" class="danger full-button hidden" type="button">
-■ Finalizar partida
-</button>
+          <div id="admin-captains"></div>
+
+          <button id="start-game-btn" class="primary hidden" type="button">
+            ▶ Iniciar partida
+          </button>
+
+          <button id="close-game-btn" class="danger full-button hidden" type="button">
+            ■ Finalizar partida
+          </button>
         </section>
-        <p class="hint">Los jugadores eligen equipo una vez. Solo el administrador puede cambiarlo. El capitán organiza
-          Alfa, Beta y Charlie de su propio equipo.</p>
+
+        <p class="hint">
+          Los jugadores eligen equipo una vez. Solo el administrador puede cambiarlo.
+          El capitán organiza Alfa, Beta y Charlie de su propio equipo.
+        </p>
       </section>
+
+      <!-- ELECCIÓN DE EQUIPO -->
       <section id="team-panel" class="panel hidden">
         <h1>Elegir equipo</h1>
         <p class="muted">Una vez elegido, solo el administrador podrá cambiar tu equipo.</p>
         <p id="team-game-label" class="muted"></p>
-        <div class="team-choice"><button id="choose-red-btn" class="team-red" type="button">Rojo</button><button
-            id="choose-blue-btn" class="team-blue" type="button">Azul</button></div>
-        <p id="team-error" class="error" role="alert"></p><button id="back-from-team-btn" class="quiet full-button"
-          type="button">Volver</button>
+
+        <div class="team-choice">
+          <button id="choose-red-btn" class="team-red" type="button">
+            Navy SEALs
+          </button>
+
+          <button id="choose-blue-btn" class="team-blue" type="button">
+            Army Rangers
+          </button>
+        </div>
+
+        <p id="team-error" class="error" role="alert"></p>
+
+        <button id="back-from-team-btn" class="quiet full-button" type="button">
+          Volver
+        </button>
       </section>
+
       <section id="lobby-panel" class="panel lobby-panel hidden">
         <div class="admin-top">
-          <div><span class="eyebrow">SQUADMAP · SALA DE ESPERA</span>
+          <div>
+            <span class="eyebrow">SQUADMAP · SALA DE ESPERA</span>
             <h1 id="lobby-title">Partida</h1>
-          </div><button id="leave-lobby-btn" class="quiet" type="button">Salir</button>
+          </div>
+          <button id="leave-lobby-btn" class="quiet" type="button">Salir</button>
         </div>
+
         <p class="muted">Los capitanes son visibles para todos. Las escuadras solo para tu equipo.</p>
         <div id="lobby-teams" class="lobby-teams"></div>
+
         <section class="admin-section">
           <h2>Escuadras de mi equipo</h2>
           <p id="squad-status" class="muted"></p>
           <div id="my-squads"></div>
+
           <div id="captain-controls" class="hidden">
             <h3>Organizar escuadras</h3>
             <div id="captain-assignments"></div>
           </div>
         </section>
-        <p id="lobby-status" class="admin-status" role="status">Esperando al administrador…</p>
+
+        <p id="lobby-status" class="admin-status" role="status">
+          Esperando al administrador…
+        </p>
       </section>
+
       <section id="game-panel" class="game-panel hidden">
         <div class="game-toolbar">
-          <div class="game-heading"><strong id="game-label">Partida</strong><small id="player-label"></small></div>
+          <div class="game-heading">
+            <strong id="game-label">Partida</strong>
+            <small id="player-label"></small>
+          </div>
+
           <div class="game-toolbar-actions">
             <span id="connection-pill" class="pill offline">Sin conexión</span>
             <button id="leave-btn" class="danger death-button" type="button">Muerto</button>
           </div>
         </div>
+
         <div id="map" aria-label="Mapa de la partida"></div>
-        <div class="map-actions"><button id="locate-btn" class="secondary" type="button">◎ Mi posición</button><button
-            id="enemy-mark-btn" class="danger" type="button">Enemigo</button><button id="help-mark-btn"
-            class="secondary" type="button">🆘 Ayuda</button></div>
-        <div class="status-grid">
-          <div class="status-card"><small>GPS</small><strong id="gps-status">Esperando</strong></div>
-          <div class="status-card"><small>Última posición</small><strong id="last-position">Sin datos</strong></div>
-          <div class="status-card"><small>Miembros visibles</small><strong id="member-count">0</strong></div>
+
+        <div class="map-actions">
+          <button id="locate-btn" class="secondary" type="button">◎ Mi posición</button>
+          <button id="enemy-mark-btn" class="danger" type="button">Enemigo</button>
+          <button id="help-mark-btn" class="secondary" type="button">🆘 Ayuda</button>
         </div>
-        <p class="hint">Ayuda se coloca automáticamente en tu GPS. Para Enemigo, pulsa el botón y selecciona el punto del mapa. Cada marca dura 90 segundos y solo puedes tener una activa de cada tipo.</p>
+
+        <div class="status-grid">
+          <div class="status-card">
+            <small>GPS</small>
+            <strong id="gps-status">Esperando</strong>
+          </div>
+
+          <div class="status-card">
+            <small>Última posición</small>
+            <strong id="last-position">Sin datos</strong>
+          </div>
+
+          <div class="status-card">
+            <small>Miembros visibles</small>
+            <strong id="member-count">0</strong>
+          </div>
+        </div>
+
+        <p class="hint">
+          Ayuda se coloca automáticamente en tu GPS. Para Enemigo, pulsa el botón y selecciona el punto del mapa.
+          Cada marca dura 90 segundos y solo puedes tener una activa de cada tipo.
+        </p>
       </section>
+
     </main>
+
     <footer>SquadMap Airsoft · Proyecto gratuito · Datos privados de partida</footer>
   </div>
+
   <dialog id="death-confirm-dialog" class="death-dialog" aria-labelledby="death-confirm-title">
     <p id="death-confirm-title">¿Confirmas que estas MUERTO en esta partida?</p>
     <div class="death-dialog-actions">
@@ -202,16 +339,22 @@
       <button id="death-confirm-accept" class="danger" type="button">Aceptar</button>
     </div>
   </dialog>
+
   <dialog id="game-result-dialog" class="game-result-dialog" aria-labelledby="game-result-title">
     <h2 id="game-result-title">Resultado de la partida</h2>
     <p class="result-caption">Jugadores sobrevivientes</p>
     <p id="game-result-survivors" class="result-survivors"></p>
     <p class="result-caption">Tiempo total de partida</p>
     <strong id="game-result-duration" class="result-duration">00:00</strong>
-    <div class="death-dialog-actions"><button id="game-result-close" class="primary" type="button">Continuar</button></div>
+    <div class="death-dialog-actions">
+      <button id="game-result-close" class="primary" type="button">Continuar</button>
+    </div>
   </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 
 </html>
+```
