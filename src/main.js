@@ -404,7 +404,7 @@ function renderTeams(target, players, captains, admin = false) {
       const group = entries.filter(([, p]) => p?.team === team),
         captain = captains[team],
         capName = players[captain]?.name || "Sin asignar";
-      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Rojo" : "Azul"} <span class="count">${group.length}</span></h3><p class="muted">Capitán: <strong>${esc(capName)}</strong></p>${group.map(([uid, p]) => `<div class="lobby-member">${esc(p.name)} ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Azul" : "Rojo"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted">Sin jugadores</p>'}</section>`;
+      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3><p class="muted">Capitán: <strong>${esc(capName)}</strong></p>${group.map(([uid, p]) => `<div class="lobby-member">${esc(p.name)} ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Azul" : "Rojo"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted">Sin jugadores</p>'}</section>`;
     })
     .join("");
   if (admin) {
@@ -915,7 +915,9 @@ function addOrUpdateMarker(id, p) {
     const el = document.createElement("div");
     const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
     el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : isOwnPlayer ? "player-marker own-player-marker" : "player-marker"}`;
-    el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
+    el.style.background = (p.kind === "help" || p.kind === "enemy")
+  ? "#ef4444"
+  : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
     el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
     if (p.kind === "enemy") el.textContent = "!";
     if (p.kind === "help") el.textContent = "SOS";
@@ -929,7 +931,9 @@ function addOrUpdateMarker(id, p) {
     m.setLngLat([p.lng, p.lat]);
     const el = m.getElement();
     if (el) {
-      el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
+el.style.background = (p.kind === "help" || p.kind === "enemy")
+  ? "#ef4444"
+  : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
       const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
       el.classList.toggle("own-player-marker", isOwnPlayer);
       if (isOwnPlayer) {
@@ -1046,7 +1050,7 @@ function showGameResult(result) {
   ["leave-btn", "enemy-mark-btn", "help-mark-btn"].forEach((id) => { if ($(id)) $(id).disabled = true; });
   if (state.gameResultShown) return;
   state.gameResultShown = true;
-  const winner = result.winnerTeam === "draw" ? "EMPATE" : `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "ROJO" : "AZUL"}!`;
+  const winner = result.winnerTeam === "draw" ? "EMPATE" : `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "NAVY SEALs" : "ARMY RANGERS"}!`;
   const survivors = Array.isArray(result.survivors) && result.survivors.length
     ? result.survivors.map((p) => `${p.name} (${String(p.squad || "alfa").toUpperCase()})`).join(" · ")
     : "Sin jugadores sobrevivientes";
