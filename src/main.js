@@ -1348,15 +1348,12 @@ async function closeAdminGame() {
 
 
 
+
 async function startAdminGame() {
   try {
     const g = state.adminGame;
 
     if (!g) throw Error("No hay ninguna partida seleccionada.");
-
-    if (auth.currentUser?.uid !== ADMIN_UID) {
-      throw Error("No tienes permisos de administrador.");
-    }
 
     const players = Object.entries(state.adminLobby || {});
 
@@ -1366,7 +1363,6 @@ async function startAdminGame() {
 
     const startedAt = Date.now();
 
-    // Leer los equipos antes de iniciar la partida.
     const squadsSnap = await get(dbRef(`games/${g}/squads`));
     const allSquads = squadsSnap.val() || {};
 
@@ -1391,7 +1387,6 @@ async function startAdminGame() {
       };
     }
 
-    // Actualizar exclusivamente esta partida.
     await update(dbRef(`games/${g}`), changes);
 
     toast("Partida iniciada. ¡Buena suerte!");
@@ -1401,6 +1396,7 @@ async function startAdminGame() {
     toast(e.message || "Error al iniciar la partida.");
   }
 }
+
 
 async function installOfflineMap(e) {
   const file = e.target.files?.[0];
