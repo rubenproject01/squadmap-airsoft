@@ -67,8 +67,8 @@
  <button id="forgot-password-btn" class="quiet full-button" type="button">
   ¿Has olvidado tu contraseña?
  </button>
-
- <button id="show-register-btn" class="secondary" type="button">
+</p>
+ <button id="show-register-btn" class="quiet full-button" type="button">
   Solicitar acceso
  </button>
 
@@ -133,7 +133,27 @@
    placeholder="jugador@correo.com"
   />
  </label>
-
+ <label>
+  Contraseña
+  <input
+   id="register-password"
+   type="password"
+   minlength="6"
+   autocomplete="new-password"
+   placeholder="Mínimo 6 caracteres"
+  />
+ </label>
+ 
+ <label>
+  Confirmar contraseña
+  <input
+   id="register-password-confirm"
+   type="password"
+   minlength="6"
+   autocomplete="new-password"
+   placeholder="Repite tu contraseña"
+  />
+ </label>
  <button id="register-btn" class="primary" type="button">
   Enviar solicitud
  </button>
