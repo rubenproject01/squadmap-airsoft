@@ -567,6 +567,7 @@ function renderLobby() {
         }),
       );
   }
+pplySquadTheme()
 }
 async function startGame() {
   if (!state.game || !state.uid) return;
