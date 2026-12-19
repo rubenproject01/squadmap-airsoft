@@ -52,7 +52,6 @@
       <section id="setup-panel" class="panel setup-panel">
         <div id="player-login-form">
           <h1>Entrar en una partida</h1>
-          <p class="muted">Inicia sesión con tu cuenta autorizada para acceder a las partidas.</p>
 
           <label>Correo electrónico
             <input id="player-email" type="email" maxlength="254" autocomplete="username"
@@ -234,7 +233,6 @@
       <!-- ELECCIÓN DE EQUIPO -->
       <section id="team-panel" class="panel hidden">
         <h1>Elegir equipo</h1>
-        <p class="muted">Una vez elegido, solo el administrador podrá cambiar tu equipo.</p>
         <p id="team-game-label" class="muted"></p>
 
         <div class="team-choice">
@@ -263,7 +261,6 @@
           <button id="leave-lobby-btn" class="quiet" type="button">Salir</button>
         </div>
 
-        <p class="muted">Los capitanes son visibles para todos. Las escuadras solo para tu equipo.</p>
         <div id="lobby-teams" class="lobby-teams"></div>
 
         <section class="admin-section">
@@ -328,7 +325,9 @@
 
     </main>
 
-    <footer>SquadMap Airsoft · Proyecto gratuito · Datos privados de partida</footer>
+    <footer>
+  SquadMap Airsoft © · Ruben Project · Ribera <span id="current-year"></span>
+</footer>
   </div>
 
   <dialog id="death-confirm-dialog" class="death-dialog" aria-labelledby="death-confirm-title">
