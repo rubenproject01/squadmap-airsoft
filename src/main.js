@@ -1,3 +1,6 @@
+document.getElementById("current-year").textContent =
+  new Date().getFullYear();
+
 import maplibregl from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import { FIELD } from "./field.js";
