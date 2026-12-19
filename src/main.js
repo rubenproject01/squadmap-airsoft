@@ -1586,17 +1586,42 @@ $("player-password").addEventListener("keydown", (e) => {
 });
 $("player-logout-btn").addEventListener("click", logout);
 $("forgot-password-btn").addEventListener("click", async () => {
-  const email = $("player-email").value.trim();
+  const email = $("player-email").value.trim().toLowerCase();
+  const status = $("player-login-status");
+  const button = $("forgot-password-btn");
+
+  status.textContent = "";
+
   if (!validEmail(email)) {
-    $("player-login-status").textContent = "Introduce tu correo.";
+    status.textContent = "Introduce un correo electrónico válido.";
     return;
   }
+
+  button.disabled = true;
+  status.textContent = "Enviando correo de recuperación...";
+
   try {
     await resetPassword(email);
-    $("player-login-status").textContent =
-      "Si existe la cuenta, recibirás instrucciones por correo.";
+
+    status.textContent =
+      "Solicitud procesada. Si la cuenta existe, recibirás un correo con las instrucciones para recuperar tu contraseña. Revisa también Spam.";
+
   } catch (e) {
-    $("player-login-status").textContent = e.message;
+    console.error("Error recuperando contraseña:", e);
+
+    const messages = {
+      "auth/invalid-email": "El correo electrónico no es válido.",
+      "auth/user-not-found": "No se ha encontrado esa cuenta.",
+      "auth/too-many-requests": "Demasiados intentos. Espera unos minutos.",
+      "auth/network-request-failed": "Error de conexión. Comprueba Internet.",
+      "auth/unauthorized-domain": "El dominio de la aplicación no está autorizado en Firebase."
+    };
+
+    status.textContent =
+      messages[e.code] ||
+      `No se pudo enviar el correo: ${e.message}`;
+  } finally {
+    button.disabled = false;
   }
 });
 $("change-password-btn").addEventListener("click", () =>
