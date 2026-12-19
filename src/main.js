@@ -101,10 +101,14 @@ function applySquadTheme() {
 
   const label = $("game-label");
 
-  if (label && state.game) {
-    label.textContent =
-      `Partida ${state.game} · ${squad[0].toUpperCase()}${squad.slice(1)}`;
-  }
+if (label && state.game) {
+  label.textContent =
+    "Partida " +
+    state.game +
+    " · " +
+    squad[0].toUpperCase() +
+    squad.slice(1);
+}
 }
 
 function askDeathConfirmation() {
