@@ -25,6 +25,32 @@
     html.app-loading #admin-login-panel {
       visibility: hidden;
     }
+
+    /* Pantalla inicial SquadMap */
+#splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #080a08;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+
+#splash-screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#splash-screen.splash-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
   </style>
 
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" />
@@ -46,6 +72,12 @@
 </head>
 
 <body>
+
+  <!-- Pantalla de bienvenida SquadMap -->
+  <div id="splash-screen">
+    <img src="./squadmap-splash.webp" alt="SquadMap Airsoft">
+  </div>
+
   <div class="app-shell">
     <main>
 
@@ -350,7 +382,19 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script>
+  window.addEventListener("DOMContentLoaded", () => {
+    setTimeout(() => {
+      const splash = document.getElementById("splash-screen");
+
+      if (splash) {
+        splash.classList.add("splash-hidden");
+      }
+    }, 2000);
+  });
+</script>
+
+<script type="module" src="./src/main.js"></script>
 </body>
 
 </html>
