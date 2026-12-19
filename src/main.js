@@ -1349,14 +1349,11 @@ async function closeAdminGame() {
 
 
 
-
 async function startAdminGame() {
   try {
     const g = state.adminGame;
 
-    if (!g) {
-      throw Error("No hay ninguna partida seleccionada.");
-    }
+    if (!g) throw Error("No hay ninguna partida seleccionada.");
 
     const players = Object.entries(state.adminLobby || {});
 
@@ -1366,16 +1363,8 @@ async function startAdminGame() {
 
     const startedAt = Date.now();
 
-    // Leer cada equipo por separado, según las reglas de Firebase.
-    const [redSnap, blueSnap] = await Promise.all([
-      get(dbRef(`games/${g}/squads/red`)),
-      get(dbRef(`games/${g}/squads/blue`))
-    ]);
-
-    const allSquads = {
-      red: redSnap.val() || {},
-      blue: blueSnap.val() || {}
-    };
+    const squadsSnap = await get(dbRef(`games/${g}/squads`));
+    const allSquads = squadsSnap.val() || {};
 
     const changes = {
       "info/status": "active",
@@ -1392,7 +1381,7 @@ async function startAdminGame() {
         uid,
         name: player.name || "Jugador",
         team,
-        squad: allSquads[team]?.[uid] || "alfa",
+        squad: allSquads?.[team]?.[uid] || "alfa",
         alive: true,
         startedAt
       };
