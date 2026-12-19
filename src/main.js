@@ -404,7 +404,7 @@ function renderTeams(target, players, captains, admin = false) {
       const group = entries.filter(([, p]) => p?.team === team),
         captain = captains[team],
         capName = players[captain]?.name || "Sin asignar";
-      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Rojo" : "Azul"} <span class="count">${group.length}</span></h3><p class="muted">Capitán: <strong>${esc(capName)}</strong></p>${group.map(([uid, p]) => `<div class="lobby-member">${esc(p.name)} ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Azul" : "Rojo"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted">Sin jugadores</p>'}</section>`;
+      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3><p class="muted">Capitán: <strong>${esc(capName)}</strong></p>${group.map(([uid, p]) => `<div class="lobby-member">${esc(p.name)} ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Army Rangers" : "Navy SEALs"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted">Sin jugadores</p>'}</section>`;
     })
     .join("");
   if (admin) {
@@ -1046,7 +1046,7 @@ function showGameResult(result) {
   ["leave-btn", "enemy-mark-btn", "help-mark-btn"].forEach((id) => { if ($(id)) $(id).disabled = true; });
   if (state.gameResultShown) return;
   state.gameResultShown = true;
-  const winner = result.winnerTeam === "draw" ? "EMPATE" : `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "ROJO" : "AZUL"}!`;
+  const winner = result.winnerTeam === "draw" ? "EMPATE" : `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "Navy SEALs" : "Army Rangers"}!`;
   const survivors = Array.isArray(result.survivors) && result.survivors.length
     ? result.survivors.map((p) => `${p.name} (${String(p.squad || "alfa").toUpperCase()})`).join(" · ")
     : "Sin jugadores sobrevivientes";
@@ -1487,7 +1487,7 @@ const blueCount = players.filter(
 
 if (redCount === 0 || blueCount === 0) {
   throw new Error(
-    "No se puede iniciar la partida: debe haber al menos un jugador en el equipo rojo y uno en el azul."
+    "No se puede iniciar la partida: debe haber al menos un jugador por equipo"
   );
 }
     if (!players.length) {
