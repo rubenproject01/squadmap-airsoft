@@ -617,12 +617,11 @@ function renderLobby() {
 `<label class="squad-player-row">
   <strong>${esc(p.name)}</strong>
   <select data-squad-uid="${esc(uid)}">
-    <option value="">Sin asignar</option>
-    ${["alfa", "beta", "charlie"].map((x) =>
-      `<option value="${x}" ${squadFor(uid) === x ? "selected" : ""}>
-        ${x[0].toUpperCase() + x.slice(1)}
-      </option>`
-    ).join("")}
+${["alfa", "beta", "charlie"].map((x) =>
+  `<option value="${x}" ${squadFor(uid) === x ? "selected" : ""}>
+    ${x[0].toUpperCase() + x.slice(1)}
+  </option>`
+).join("")}
   </select>
 </label>`,      )
       .join("");
