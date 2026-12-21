@@ -990,19 +990,6 @@ async function placeTeamMark(kind, coordinates) {
 
   const [lng, lat] = coordinates;
 
-
-
-  
-console.log("RUTA DE MARCA:", {
-  game: state.game,
-  team: state.team,
-  kind,
-  uid: state.uid
-});
-
-
-
-  
   const markRef = dbRef(
     `games/${state.game}/teamMarks/${state.team}/${kind}/${state.uid}`
   );
