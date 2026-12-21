@@ -157,9 +157,13 @@ body {
 
 /* Participación opcional del administrador en la partida */
 .admin-join-team { margin-top: 1rem; }
-.admin-join-team .team-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.admin-join-team .team-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
 #admin-enter-lobby-btn { margin-top: .75rem; }
 #admin-enter-lobby-btn:disabled { opacity: .55; cursor: not-allowed; }
 @media (max-width: 520px) {
-  .admin-join-team .team-choice { grid-template-columns: 1fr; }
+  .admin-join-team .team-choice { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
 }
+
+/* Botones de elección de equipo del administrador, unidos entre sí */
+#admin-join-red-btn { border-radius: 11px 0 0 11px; }
+#admin-join-blue-btn { border-radius: 0 11px 11px 0; }

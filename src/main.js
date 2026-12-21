@@ -1745,8 +1745,8 @@ function updateAdminAccess() {
   const access = $("admin-enter-lobby-btn");
   if (choose) choose.classList.toggle("hidden", joined || state.adminInLobby);
   if (access) {
-    access.classList.toggle("hidden", state.adminInLobby);
-    access.disabled = !g || !bothCaptains || (joined && !state.adminLobby[state.uid]?.team);
+    access.classList.toggle("hidden", !g || !bothCaptains || state.adminInLobby);
+    access.disabled = joined && !state.adminLobby[state.uid]?.team;
     access.textContent = joined ? "Acceder a sala de espera como jugador" : "Acceder a sala de espera";
   }
   if (status && g && !state.adminInLobby) {
