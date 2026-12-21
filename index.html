@@ -336,16 +336,14 @@
           <button id="help-mark-btn" class="secondary" type="button">🆘 Ayuda</button>
         </div>
         <section id="captain-order-controls" class="captain-order-controls hidden">
-          <label for="captain-order-squad">Dar orden al escuadrón</label>
-          <div class="captain-order-row">
-            <select id="captain-order-squad">
-              <option value="alfa">Alfa</option>
-              <option value="beta">Beta</option>
-              <option value="charlie">Charlie</option>
-            </select>
-            <button id="captain-order-btn" class="primary" type="button">Marcar orden en mapa</button>
+          <strong>Enviar orden a un escuadrón</strong>
+          <p class="hint">Pulsa el escuadrón y después marca el punto en el mapa.</p>
+          <div class="captain-order-buttons">
+            <button id="captain-order-alfa-btn" class="squad-order-btn squad-alfa" type="button">Alfa · Marcar orden</button>
+            <button id="captain-order-beta-btn" class="squad-order-btn squad-beta" type="button">Beta · Marcar orden</button>
+            <button id="captain-order-charlie-btn" class="squad-order-btn squad-charlie" type="button">Charlie · Marcar orden</button>
           </div>
-          <p class="hint">La nueva orden sustituye la anterior y solo la ve el escuadrón seleccionado.</p>
+          <p class="hint">La nueva orden sustituye la anterior y solo la ve el escuadrón destinatario.</p>
         </section>
 
         <div class="status-grid">
