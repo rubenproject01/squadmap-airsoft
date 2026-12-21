@@ -975,33 +975,67 @@ function startGps() {
   );
 }
 async function placeTeamMark(kind, coordinates) {
+  if (!["help", "enemy"].includes(kind)) return;
+
   if (!state.game || !state.started || !state.uid || !state.team) return;
+
   if (!coordinates) {
-    toast(kind === "help" ? "Esperando una ubicación GPS válida." : "Selecciona un punto del mapa.");
+    toast(
+      kind === "help"
+        ? "Esperando una ubicación GPS válida."
+        : "Selecciona un punto del mapa."
+    );
     return;
   }
+
   const [lng, lat] = coordinates;
-  const expiresAt = Date.now() + 90000;
-  const markRef = dbRef(`games/${state.game}/teamMarks/${state.team}/${kind}/${state.uid}`);
+
+  const markRef = dbRef(
+    `games/${state.game}/teamMarks/${state.team}/${kind}/${state.uid}`
+  );
+
   try {
-    const result = await runTransaction(markRef, (current) => {
-      // Cada jugador solo puede tener una marca activa de cada tipo.
-      if (current && Number(current.expiresAt) > Date.now()) return;
-      return {
-        lat,
-        lng,
-        createdAt: Date.now(),
-        expiresAt,
-        createdBy: state.uid,
-        team: state.team,
-      };
-    }, { applyLocally: false });
+    // Obtener la diferencia entre el reloj del dispositivo y el de Firebase.
+    const offsetSnap = await get(dbRef(".info/serverTimeOffset"));
+    const serverOffset = Number(offsetSnap.val() || 0);
+
+    const result = await runTransaction(
+      markRef,
+      (current) => {
+        const now = Date.now() + serverOffset;
+
+        // Cada jugador solo puede tener una marca activa de cada tipo.
+        if (current && Number(current.expiresAt) > now) {
+          return;
+        }
+
+        return {
+          lat,
+          lng,
+          createdAt: now,
+          expiresAt: now + 90000,
+          createdBy: state.uid,
+          team: state.team,
+        };
+      },
+      {
+        applyLocally: false,
+      }
+    );
+
     if (!result.committed) {
-      toast(`Ya tienes una marca ${kind === "help" ? "Ayuda" : "Enemigo"} activa. Espera a que caduque.`);
+      toast(
+        `Ya tienes una marca ${kind === "help" ? "Ayuda" : "Enemigo"} activa. Espera a que caduque.`
+      );
       return;
     }
-    toast(`${kind === "help" ? "Ayuda" : "Enemigo"} colocada durante 90 segundos.`);
+
+    toast(
+      `${kind === "help" ? "Ayuda" : "Enemigo"} colocada durante 90 segundos.`
+    );
+
   } catch (e) {
+    console.error("Error colocando marca:", e);
     toast(`No se pudo colocar la marca: ${e.message}`);
   }
 }
