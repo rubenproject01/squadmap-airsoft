@@ -724,24 +724,31 @@ function subscribeGame() {
       renderTeamPlayerMarkers();
     }),
   );
-  // Cada jugador escucha exclusivamente las órdenes de su propio escuadrón.
+  // Los jugadores normales escuchan solo su escuadrón. El capitán escucha
+  // los tres escuadrones de su equipo para poder supervisar todas sus órdenes.
   const ownSquad = squadFor(state.uid);
-  const orderId = `captain-order-${state.team}-${ownSquad}`;
-  state.gameUnsubs.push(
-    onValue(dbRef(`games/${g}/captainOrders/${state.team}/${ownSquad}`), (s) => {
-      const order = s.val();
-      if (order && Number.isFinite(order.lat) && Number.isFinite(order.lng)) {
-        addOrUpdateMarker(orderId, {
-          ...order,
-          kind: "order",
-          color: SQUAD_COLORS[ownSquad],
-          squad: ownSquad,
-        });
-      } else {
-        removeMarker(orderId);
-      }
-    }, (e) => toast(`Error leyendo la orden de tu escuadrón: ${e.message}`)),
-  );
+  const isTeamCaptain = state.captains?.[state.team] === state.uid;
+  const squadsToWatch = isTeamCaptain
+    ? ["alfa", "beta", "charlie"]
+    : [ownSquad];
+  for (const orderSquad of squadsToWatch) {
+    const orderId = `captain-order-${state.team}-${orderSquad}`;
+    state.gameUnsubs.push(
+      onValue(dbRef(`games/${g}/captainOrders/${state.team}/${orderSquad}`), (s) => {
+        const order = s.val();
+        if (order && Number.isFinite(order.lat) && Number.isFinite(order.lng)) {
+          addOrUpdateMarker(orderId, {
+            ...order,
+            kind: "order",
+            color: SQUAD_COLORS[orderSquad],
+            squad: orderSquad,
+          });
+        } else {
+          removeMarker(orderId);
+        }
+      }, (e) => toast(`Error leyendo la orden de ${orderSquad}: ${e.message}`)),
+    );
+  }
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/teamPlayers/${state.team}`), (s) => {
       state.teamPlayerData = s.val() || {};

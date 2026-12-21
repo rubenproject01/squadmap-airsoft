@@ -127,16 +127,17 @@ body {
 .captain-order-buttons {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
+  gap: 8px;
   margin-top: 10px;
 }
 .squad-order-btn {
-  min-height: 48px;
-  padding: 10px 8px;
-  border: 2px solid #ffffff55;
-  border-radius: 10px;
+  min-height: 44px;
+  padding: 10px 6px;
+  border: 0;
+  border-radius: 11px;
   color: #fff;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
   text-shadow: 0 1px 3px #000;
   box-shadow: 0 2px 8px #0005;
 }
@@ -145,6 +146,3 @@ body {
 .squad-order-btn.squad-charlie { background: #684b91; }
 .squad-order-btn.placing { outline: 3px solid #fff; outline-offset: 2px; }
 .squad-order-btn:disabled { opacity: .45; cursor: not-allowed; }
-@media (max-width: 520px) {
-  .captain-order-buttons { grid-template-columns: 1fr; }
-}
