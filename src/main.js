@@ -1696,7 +1696,6 @@ async function watchAdminGame() {
   state.adminJoinedTeam = "";
   $("admin-lobby").innerHTML = "";
   $("admin-captains").innerHTML = "";
-  $("start-game-btn").classList.add("hidden");
   if (!g) return;
   try {
     const info = await get(dbRef(`games/${g}/info`));
@@ -1721,7 +1720,6 @@ async function watchAdminGame() {
   $("admin-game-status").textContent =
     `Partida ${g}: ${status || "sin estado"}`;
 
-  $("start-game-btn").classList.add("hidden");
 
 $("close-game-btn").classList.toggle(
 "hidden",
@@ -1982,7 +1980,6 @@ $("admin-watch-btn").addEventListener("click", watchAdminGame);
 $("admin-join-red-btn").addEventListener("click", () => chooseAdminTeam("red"));
 $("admin-join-blue-btn").addEventListener("click", () => chooseAdminTeam("blue"));
 $("admin-enter-lobby-btn").addEventListener("click", enterAdminLobby);
-$("start-game-btn").classList.add("hidden");
 $("captain-confirm-start-btn").addEventListener("click", confirmCaptainStart);
 $("captain-order-alfa-btn").addEventListener("click", () => armCaptainOrder("alfa"));
 $("captain-order-beta-btn").addEventListener("click", () => armCaptainOrder("beta"));
