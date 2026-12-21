@@ -872,6 +872,35 @@ function makeMap() {
         "line-dasharray": [2, 1],
       },
     });
+    
+    // Capa GeoJSON: construcciones
+    state.map.addSource("construccion", {
+      type: "geojson",
+      data: "./Fields/Construccion.geojson",
+    });
+
+    // Relleno de las construcciones
+    state.map.addLayer({
+      id: "construccion-fill",
+      type: "fill",
+      source: "construccion",
+      paint: {
+        "fill-color": "#b9a58a",
+        "fill-opacity": 0.45,
+      },
+    });
+
+    // Contorno de las construcciones
+    state.map.addLayer({
+      id: "construccion-line",
+      type: "line",
+      source: "construccion",
+      paint: {
+        "line-color": "#f0d6a5",
+        "line-width": 2,
+      },
+    });
+
   });
   state.map.on("click", (e) => {
     if (!state.started || !state.placingEnemy) return;
