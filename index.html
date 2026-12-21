@@ -253,8 +253,15 @@
           <div id="admin-lobby" class="lobby-teams"></div>
           <div id="admin-captains"></div>
 
-          <button id="start-game-btn" class="primary hidden" type="button">
-            ▶ Iniciar partida
+          <div id="admin-join-team" class="admin-join-team">
+            <p class="muted">Participación opcional del administrador</p>
+            <div class="team-choice">
+              <button id="admin-join-red-btn" class="team-red" type="button">Jugar en Navy SEALs</button>
+              <button id="admin-join-blue-btn" class="team-blue" type="button">Jugar en Army Rangers</button>
+            </div>
+          </div>
+          <button id="admin-enter-lobby-btn" class="primary full-button" type="button" disabled>
+            Elige equipo si quieres participar
           </button>
 
           <button id="close-game-btn" class="danger full-button hidden" type="button">
@@ -263,8 +270,8 @@
         </section>
 
         <p class="hint">
-          Los jugadores eligen equipo una vez. Solo el administrador puede cambiarlo.
-          El capitán organiza Alfa, Beta y Charlie de su propio equipo.
+          Antes de acceder, el administrador puede cambiar jugadores y asignar ambos capitanes.
+          Participar como jugador es opcional. El inicio se activa cuando ambos capitanes confirman.
         </p>
       </section>
 
