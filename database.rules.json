@@ -3,85 +3,85 @@
   ".write": false,
   "registrationRequests": {
     "$uid": {
-      ".read": "auth != null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
-      ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child($uid).child('active').val() !== true))",
+      ".read": "auth !== null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
+      ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child($uid).child('active').val() !== true))",
       ".validate": "newData.hasChildren(['email','status','requestedAt']) && newData.child('email').isString() && newData.child('status').val() === 'pending' && newData.child('requestedAt').isNumber()"
     },
-    ".read": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+    ".read": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
   },
   "profiles": {
     "$uid": {
-      ".read": "auth != null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
-      ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+      ".read": "auth !== null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
+      ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
     },
-    ".read": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+    ".read": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
   },
   "playerCurrentGame": {
     "$uid": {
-      ".read": "auth != null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
-      ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true))",
+      ".read": "auth !== null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
+      ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true))",
       ".validate": "newData.isString() && root.child('games').child(newData.val()).child('info').child('status').val() === 'waiting'"
     }
   },
   "games": {
     "$game": {
       "info": {
-        ".read": "auth != null",
+        ".read": "auth !== null",
         "code": {
-          ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+          ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
         },
         "createdAt": {
-          ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+          ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
         },
         "createdBy": {
-          ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+          ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
         },
         "status": {
-          ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && ((newData.val() === 'active' && root.child('games').child($game).child('startControl').child('countdown').child('endsAt').isNumber() && root.child('games').child($game).child('startControl').child('countdown').child('endsAt').val() <= now && root.child('games').child($game).child('startConfirmations').child('red').child('confirmed').val() === true && root.child('games').child($game).child('startConfirmations').child('blue').child('confirmed').val() === true) || (newData.val() === 'closed' && root.child('games').child($game).child('result').exists()))))",
+          ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && ((newData.val() === 'active' && root.child('games').child($game).child('startControl').child('countdown').child('endsAt').isNumber() && root.child('games').child($game).child('startControl').child('countdown').child('endsAt').val() <= now && root.child('games').child($game).child('startConfirmations').child('red').child('confirmed').val() === true && root.child('games').child($game).child('startConfirmations').child('blue').child('confirmed').val() === true) || (newData.val() === 'closed' && root.child('games').child($game).child('result').exists()))))",
           ".validate": "newData.val() === 'waiting' || newData.val() === 'active' || newData.val() === 'closed'"
         },
         "startedAt": {
-          ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('startControl').child('countdown').child('endsAt').isNumber() && root.child('games').child($game).child('startControl').child('countdown').child('endsAt').val() <= now && newData.val() === root.child('games').child($game).child('startControl').child('countdown').child('endsAt').val()))",
+          ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('startControl').child('countdown').child('endsAt').isNumber() && root.child('games').child($game).child('startControl').child('countdown').child('endsAt').val() <= now && newData.val() === root.child('games').child($game).child('startControl').child('countdown').child('endsAt').val()))",
           ".validate": "newData.isNumber()"
         }
       },
       "lobby": {
-        ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+        ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
         "$uid": {
-          ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'waiting'))",
+          ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'waiting'))",
           ".validate": "newData.hasChildren(['name','team','joinedAt']) && newData.child('name').isString() && (newData.child('team').val() === 'red' || newData.child('team').val() === 'blue') && newData.child('joinedAt').isNumber()"
         }
       },
       "captains": {
-        ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
-        ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+        ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+        ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
       },
       "squads": {
         "$team": {
-          ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+          ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
           "$uid": {
-            ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('captains').child($team).val() === auth.uid && root.child('games').child($game).child('lobby').child($uid).child('team').val() === $team))"
+            ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('captains').child($team).val() === auth.uid && root.child('games').child($game).child('lobby').child($uid).child('team').val() === $team))"
           }
         }
       },
       "players": {
-        ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).exists()))",
+        ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).exists()))",
         "$uid": {
-          ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === newData.child('team').val()))"
+          ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === newData.child('team').val()))"
         }
       },
       "teamMarks": {
         "$team": {
-          ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+          ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
           "help": {
             "$uid": {
-              ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+              ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
               ".validate": "newData.hasChildren(['lat','lng','createdAt','expiresAt','createdBy','team']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 90000 && newData.child('createdBy').val() === $uid && newData.child('team').val() === $team"
             }
           },
           "enemy": {
             "$uid": {
-              ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+              ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
               ".validate": "newData.hasChildren(['lat','lng','createdAt','expiresAt','createdBy','team']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 90000 && newData.child('createdBy').val() === $uid && newData.child('team').val() === $team"
             }
           }
@@ -89,49 +89,49 @@
       },
       "teamPlayers": {
         "$team": {
-          ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+          ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
           "$uid": {
-            ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+            ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
             ".validate": "newData.hasChildren(['uid','name','team','online']) && newData.child('uid').val() === $uid && newData.child('name').isString() && newData.child('team').val() === $team && newData.child('online').isBoolean() && (!newData.child('lat').exists() || (newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90)) && (!newData.child('lng').exists() || (newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180))"
           }
         }
       },
       "teamStatus": {
-        ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+        ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
         "$team": {
-          ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('captains').child($team).val() === auth.uid))",
+          ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('captains').child($team).val() === auth.uid))",
           "$uid": {
-            ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+            ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
             ".validate": "newData.hasChildren(['uid','name','team','alive','startedAt']) && newData.child('uid').val() === $uid && newData.child('name').isString() && newData.child('team').val() === $team && (newData.child('team').val() === 'red' || newData.child('team').val() === 'blue') && newData.child('alive').isBoolean() && newData.child('startedAt').isNumber()"
           }
         }
       },
       "result": {
-        ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
-        ".write": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).exists()))",
+        ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+        ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).exists()))",
         ".validate": "newData.hasChildren(['winnerTeam','loserTeam','startedAt','endedAt','durationMs']) && (newData.child('winnerTeam').val() === 'red' || newData.child('winnerTeam').val() === 'blue' || newData.child('winnerTeam').val() === 'draw') && newData.child('startedAt').isNumber() && newData.child('endedAt').isNumber() && newData.child('durationMs').isNumber()"
       },
       "startConfirmations": {
-        ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+        ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
         "$team": {
-          ".write": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && ($team === 'red' || $team === 'blue') && root.child('games').child($game).child('captains').child($team).val() === auth.uid && root.child('games').child($game).child('info').child('status').val() === 'waiting'",
+          ".write": "auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && ($team === 'red' || $team === 'blue') && root.child('games').child($game).child('captains').child($team).val() === auth.uid && root.child('games').child($game).child('info').child('status').val() === 'waiting'",
           ".validate": "newData.hasChildren(['confirmed','uid','confirmedAt']) && newData.child('confirmed').val() === true && newData.child('uid').val() === auth.uid && newData.child('confirmedAt').isNumber()"
         },
-        ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+        ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
       },
       "startControl": {
-        ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'",
+        ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'",
         "countdown": {
-          ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
-          ".write": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && !data.exists() && root.child('games').child($game).child('info').child('status').val() === 'waiting' && root.child('games').child($game).child('startConfirmations').child('red').child('confirmed').val() === true && root.child('games').child($game).child('startConfirmations').child('blue').child('confirmed').val() === true",
+          ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+          ".write": "auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && !data.exists() && root.child('games').child($game).child('info').child('status').val() === 'waiting' && root.child('games').child($game).child('startConfirmations').child('red').child('confirmed').val() === true && root.child('games').child($game).child('startConfirmations').child('blue').child('confirmed').val() === true",
           ".validate": "newData.hasChildren(['endsAt','createdAt']) && newData.child('endsAt').isNumber() && newData.child('createdAt').isNumber() && newData.child('endsAt').val() > now && newData.child('endsAt').val() <= now + 6000"
         }
       },
       "captainOrders": {
         "$team": {
           "$squad": {
-            ".read": "auth != null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team && (root.child('games').child($game).child('captains').child($team).val() === auth.uid || root.child('games').child($game).child('squads').child($team).child(auth.uid).val() === $squad || (!root.child('games').child($game).child('squads').child($team).child(auth.uid).exists() && $squad === 'alfa')))))",
-            ".write": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && ($team === 'red' || $team === 'blue') && ($squad === 'alfa' || $squad === 'beta' || $squad === 'charlie') && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('captains').child($team).val() === auth.uid",
+            ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team && (root.child('games').child($game).child('captains').child($team).val() === auth.uid || root.child('games').child($game).child('squads').child($team).child(auth.uid).val() === $squad || (!root.child('games').child($game).child('squads').child($team).child(auth.uid).exists() && $squad === 'alfa')))))",
+            ".write": "auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && ($team === 'red' || $team === 'blue') && ($squad === 'alfa' || $squad === 'beta' || $squad === 'charlie') && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('captains').child($team).val() === auth.uid",
             ".validate": "newData.hasChildren(['lat','lng','team','squad','createdBy','createdAt']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('team').val() === $team && newData.child('squad').val() === $squad && newData.child('createdBy').val() === root.child('games').child($game).child('captains').child($team).val() && newData.child('createdAt').isNumber()"
           }
         }
@@ -141,8 +141,8 @@
   "memberships": {
     "$uid": {
       "$game": {
-        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
-        ".write": "auth != null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+        ".read": "auth !== null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
+        ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
       }
     }
   }
