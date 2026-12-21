@@ -886,19 +886,22 @@ function updateCaptainOrderControls() {
   if (!controls) return;
   const isCaptain = state.captains?.[state.team] === state.uid;
   controls.classList.toggle("hidden", !isCaptain);
-  const button = $("captain-order-btn");
-  if (button) button.disabled = !isCaptain || state.dead || state.gameOver;
-  const select = $("captain-order-squad");
-  if (select) select.disabled = !isCaptain || state.dead || state.gameOver;
+  for (const squad of ["alfa", "beta", "charlie"]) {
+    const button = $(`captain-order-${squad}-btn`);
+    if (button) button.disabled = !isCaptain || state.dead || state.gameOver;
+    if (button) button.classList.toggle("placing", state.placingOrder && state.orderSquad === squad);
+  }
 }
 
-function armCaptainOrder() {
+function armCaptainOrder(squad) {
   if (!state.started || state.dead || state.gameOver ||
       state.captains?.[state.team] !== state.uid) return;
-  state.orderSquad = $("captain-order-squad")?.value || "alfa";
+  if (!["alfa", "beta", "charlie"].includes(squad)) return;
+  state.orderSquad = squad;
   state.placingEnemy = false;
   state.placingOrder = true;
-  toast(`Orden para ${state.orderSquad.toUpperCase()}: selecciona una ubicación en el mapa.`);
+  updateCaptainOrderControls();
+  toast(`Orden para ${squad.toUpperCase()}: selecciona una ubicación en el mapa.`);
 }
 
 async function placeCaptainOrder(squad, coordinates) {
@@ -1301,7 +1304,7 @@ function showGameResult(result) {
   state.currentLocation = null;
   state.placingEnemy = false;
   state.placingOrder = false;
-  ["leave-btn", "enemy-mark-btn", "help-mark-btn", "captain-order-btn", "captain-order-squad"].forEach((id) => { if ($(id)) $(id).disabled = true; });
+  ["leave-btn", "enemy-mark-btn", "help-mark-btn", "captain-order-alfa-btn", "captain-order-beta-btn", "captain-order-charlie-btn"].forEach((id) => { if ($(id)) $(id).disabled = true; });
   if (state.gameResultShown) return;
   state.gameResultShown = true;
   const winner = result.winnerTeam === "draw" ? "EMPATE" : `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "Navy SEALs" : "Army Rangers"}!`;
@@ -1889,6 +1892,10 @@ $("admin-logout-btn").addEventListener("click", logout);
 $("create-game-btn").addEventListener("click", createGame);
 $("admin-watch-btn").addEventListener("click", watchAdminGame);
 $("start-game-btn").addEventListener("click", startAdminGame);
+$("captain-confirm-start-btn").addEventListener("click", confirmCaptainStart);
+$("captain-order-alfa-btn").addEventListener("click", () => armCaptainOrder("alfa"));
+$("captain-order-beta-btn").addEventListener("click", () => armCaptainOrder("beta"));
+$("captain-order-charlie-btn").addEventListener("click", () => armCaptainOrder("charlie"));
 $("enemy-mark-btn").addEventListener("click", armEnemyMark);
 $("help-mark-btn").addEventListener("click", markHelp);
 $("locate-btn").addEventListener("click", () => {
