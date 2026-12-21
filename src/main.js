@@ -21,6 +21,54 @@ import {
   get,
   runTransaction
 } from "./firebase.js";
+
+// ============================================
+// SQUADMAP - PANTALLA SIEMPRE ENCENDIDA
+// ============================================
+let squadMapWakeLock = null;
+
+async function mantenerPantallaEncendida() {
+  if (!("wakeLock" in navigator)) return;
+
+  if (document.visibilityState !== "visible") return;
+
+  if (squadMapWakeLock && !squadMapWakeLock.released) return;
+
+  try {
+    squadMapWakeLock =
+      await navigator.wakeLock.request("screen");
+
+    console.log("SquadMap: pantalla activa");
+
+    squadMapWakeLock.addEventListener("release", () => {
+      squadMapWakeLock = null;
+    });
+
+  } catch (error) {
+    console.log("SquadMap: Wake Lock no disponible", error);
+    squadMapWakeLock = null;
+  }
+}
+
+// Intentar activar al abrir SquadMap
+mantenerPantallaEncendida();
+
+// Activar también al interactuar con la aplicación
+document.addEventListener(
+  "pointerdown",
+  mantenerPantallaEncendida
+);
+
+// Recuperar el bloqueo al volver a la aplicación
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    mantenerPantallaEncendida();
+  }
+});
+// ============================================
+
+
+
 // Los estilos se cargan desde el <link> de index.html para funcionar también
 // cuando GitHub Pages sirve la rama main directamente sin compilar Vite.
 const ADMIN_UID = "iEnHEWE4qNd7yFYEnJV9seoeQpp2";
