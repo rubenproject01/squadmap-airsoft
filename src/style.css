@@ -154,3 +154,12 @@ body {
 .squad-order-btn.squad-charlie { background: #684b91; }
 .squad-order-btn.placing { outline: 3px solid #fff; outline-offset: 2px; }
 .squad-order-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Participación opcional del administrador en la partida */
+.admin-join-team { margin-top: 1rem; }
+.admin-join-team .team-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+#admin-enter-lobby-btn { margin-top: .75rem; }
+#admin-enter-lobby-btn:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 520px) {
+  .admin-join-team .team-choice { grid-template-columns: 1fr; }
+}

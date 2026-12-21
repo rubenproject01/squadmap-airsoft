@@ -102,6 +102,8 @@ const state = {
   adminLobby: {},
   adminCaptains: {},
   adminGame: "",
+  adminInLobby: false,
+  adminJoinedTeam: "",
   started: false,
   dead: false,
   gameOver: false,
@@ -317,6 +319,8 @@ async function logout() {
   unsub(state.adminGameUnsubs);
   await signOutCurrentUser();
   clearPlayerSession();
+  state.adminInLobby = false;
+  state.adminJoinedTeam = "";
   showOnly("setup-panel");
   toast("Sesión cerrada.");
 }
@@ -491,12 +495,12 @@ function enterLobby() {
       (s) => {
         state.lobby = s.val() || {};
         const me = state.lobby[state.uid];
-        if (!me) {
+        if (!me && !state.adminInLobby) {
           leaveGame();
           toast("Ya no perteneces a esta partida.");
           return;
         }
-        if (me.team !== state.team) {
+        if (me && me.team !== state.team) {
           state.team = me.team;
           subscribeSquads();
         }
@@ -538,7 +542,9 @@ function enterLobby() {
       dbRef(`games/${g}/info`),
       (s) => {
         const status = s.val()?.status;
-        if (status === "active" && !state.started) {
+        if (status === "active" && !state.started && state.adminInLobby && !state.team) {
+          $("lobby-status").textContent = "La partida ha comenzado. Has accedido como observador.";
+        } else if (status === "active" && !state.started) {
           state.started = true;
           startGame().catch((e) => {
             $("lobby-status").textContent = e.message;
@@ -597,11 +603,13 @@ function renderLobby() {
         }</div>`,
     )
     .join("");
-  const captain = state.captains[state.team] === state.uid;
+  const captain = !!state.team && state.captains[state.team] === state.uid;
   $("captain-controls").classList.toggle("hidden", !captain);
-  $("squad-status").textContent = captain
-    ? "Eres capitán. Asigna a todos los jugadores, incluido tú."
-    : "Solo tu capitán puede asignar escuadras.";
+  $("squad-status").textContent = !state.team
+    ? "Has accedido como administrador sin participar como jugador."
+    : captain
+      ? "Eres capitán. Asigna a todos los jugadores, incluido tú."
+      : "Solo tu capitán puede asignar escuadras.";
   if (captain) {
     $("captain-assignments").innerHTML = mine
       .map(
@@ -1526,6 +1534,8 @@ async function leaveGame(silent = false) {
 
   state.game = "";
   state.team = "";
+  state.adminInLobby = false;
+  state.adminJoinedTeam = "";
   state.started = false;
   state.dead = false;
   state.currentLocation = null;
@@ -1557,6 +1567,8 @@ async function adminLogin() {
     clearPlayerSession();
     state.uid = a.uid;
     state.email = a.email;
+    const adminProfile = await get(dbRef(`profiles/${a.uid}`));
+    state.name = adminProfile.val()?.nickname || adminProfile.val()?.name || a.user?.displayName || a.email?.split("@")[0] || "Administrador";
     $("admin-identity").textContent = a.email;
     showOnly("admin-panel");
     loadAdmin();
@@ -1680,6 +1692,8 @@ async function watchAdminGame() {
   const g = code($("admin-game-code").value);
   unsub(state.adminGameUnsubs);
   state.adminGame = g;
+  state.adminInLobby = false;
+  state.adminJoinedTeam = "";
   $("admin-lobby").innerHTML = "";
   $("admin-captains").innerHTML = "";
   $("start-game-btn").classList.add("hidden");
@@ -1707,10 +1721,7 @@ async function watchAdminGame() {
   $("admin-game-status").textContent =
     `Partida ${g}: ${status || "sin estado"}`;
 
-  $("start-game-btn").classList.toggle(
-    "hidden",
-    status !== "waiting"
-  );
+  $("start-game-btn").classList.add("hidden");
 
 $("close-game-btn").classList.toggle(
 "hidden",
@@ -1724,9 +1735,58 @@ status !== "active" && status !== "waiting"
   }
 }
 function renderAdminGame() {
-  renderTeams("admin-lobby", state.adminLobby, state.adminCaptains, true);
+  renderTeams("admin-lobby", state.adminLobby, state.adminCaptains, !state.adminInLobby);
+  updateAdminAccess();
+}
+function updateAdminAccess() {
+  const g = state.adminGame;
+  const joined = !!state.adminLobby?.[state.uid];
+  const bothCaptains = !!state.adminCaptains?.red && !!state.adminCaptains?.blue;
+  const status = $("admin-game-status");
+  const choose = $("admin-join-team");
+  const access = $("admin-enter-lobby-btn");
+  if (choose) choose.classList.toggle("hidden", joined || state.adminInLobby);
+  if (access) {
+    access.classList.toggle("hidden", state.adminInLobby);
+    access.disabled = !g || !bothCaptains || (joined && !state.adminLobby[state.uid]?.team);
+    access.textContent = joined ? "Acceder a sala de espera como jugador" : "Acceder a sala de espera";
+  }
+  if (status && g && !state.adminInLobby) {
+    status.textContent = `Partida ${g}: ${bothCaptains ? "ambos capitanes asignados" : "faltan capitanes"}` +
+      (joined ? " · Has elegido equipo para participar." : " · Puedes participar o permanecer como administrador.");
+  }
+}
+async function chooseAdminTeam(team) {
+  const g = state.adminGame;
+  if (!g || state.adminInLobby) return;
+  try {
+    const info = await get(dbRef(`games/${g}/info`));
+    if (info.val()?.status !== "waiting") throw Error("La partida ya no está en espera.");
+    await reserveGame(state.uid, g);
+    await set(dbRef(`games/${g}/lobby/${state.uid}`), {
+      name: state.name || "Administrador", team, joinedAt: serverTimestamp(),
+    });
+    state.adminJoinedTeam = team;
+    toast(`Te has inscrito en ${team === "red" ? "Navy SEALs" : "Army Rangers"}.`);
+  } catch (e) { toast(e.message); }
+}
+async function enterAdminLobby() {
+  const g = state.adminGame;
+  if (!g || state.adminInLobby) return;
+  if (!state.adminCaptains?.red || !state.adminCaptains?.blue) {
+    toast("Asigna primero un capitán a cada equipo.");
+    return;
+  }
+  const own = state.adminLobby?.[state.uid];
+  state.game = g;
+  state.team = own?.team || "";
+  state.adminInLobby = true;
+  unsub(state.adminGameUnsubs);
+  state.adminGameUnsubs = [];
+  enterLobby();
 }
 async function switchTeam(uid, oldTeam) {
+  if (state.adminInLobby) return toast("Ya has entrado en la sala como jugador; no puedes administrar esta partida.");
   const g = state.adminGame,
     next = oldTeam === "red" ? "blue" : "red";
   try {
@@ -1744,6 +1804,7 @@ async function switchTeam(uid, oldTeam) {
   }
 }
 async function assignCaptain(uid, team) {
+  if (state.adminInLobby) return toast("Ya has entrado en la sala como jugador; no puedes administrar esta partida.");
   try {
     const g = state.adminGame,
       info = await get(dbRef(`games/${g}/info`));
@@ -1833,75 +1894,7 @@ async function closeAdminGame() {
 
 
 async function startAdminGame() {
-  try {
-    const g = state.adminGame;
-
-    if (!g) {
-      throw Error("No hay ninguna partida seleccionada.");
-    }
-
-    const players = Object.entries(state.adminLobby || {});
-const redCount = players.filter(
-  ([uid, player]) => player.team === "red"
-).length;
-
-const blueCount = players.filter(
-  ([uid, player]) => player.team === "blue"
-).length;
-
-if (redCount === 0 || blueCount === 0) {
-  throw new Error(
-    "No se puede iniciar la partida: debe haber al menos un jugador por equipo"
-  );
-}
-    if (!players.length) {
-      throw Error("No hay jugadores en la sala.");
-    }
-
-    const startedAt = Date.now();
-
-    // Leer cada equipo por separado, según las reglas de Firebase.
-    const [redSnap, blueSnap] = await Promise.all([
-      get(dbRef(`games/${g}/squads/red`)),
-      get(dbRef(`games/${g}/squads/blue`))
-    ]);
-
-    const allSquads = {
-      red: redSnap.val() || {},
-      blue: blueSnap.val() || {}
-    };
-
-    const changes = {
-      "info/status": "active",
-      "info/startedAt": startedAt,
-      "result": null,
-      "startConfirmations": null,
-      "startControl/countdown": null
-    };
-
-    for (const [uid, player] of players) {
-      const team = player.team;
-
-      if (team !== "red" && team !== "blue") continue;
-
-      changes[`teamStatus/${team}/${uid}`] = {
-        uid,
-        name: player.name || "Jugador",
-        team,
-        squad: allSquads[team]?.[uid] || "alfa",
-        alive: true,
-        startedAt
-      };
-    }
-
-    await update(dbRef(`games/${g}`), changes);
-
-    toast("Partida iniciada. ¡Buena suerte!");
-
-  } catch (e) {
-    console.error("Error al iniciar partida:", e);
-    toast(e.message || "Error al iniciar la partida.");
-  }
+  toast("El inicio corresponde exclusivamente a las confirmaciones de ambos capitanes.");
 }
 
 makeMap();
@@ -1986,7 +1979,10 @@ $("admin-password").addEventListener("keydown", (e) => {
 $("admin-logout-btn").addEventListener("click", logout);
 $("create-game-btn").addEventListener("click", createGame);
 $("admin-watch-btn").addEventListener("click", watchAdminGame);
-$("start-game-btn").addEventListener("click", startAdminGame);
+$("admin-join-red-btn").addEventListener("click", () => chooseAdminTeam("red"));
+$("admin-join-blue-btn").addEventListener("click", () => chooseAdminTeam("blue"));
+$("admin-enter-lobby-btn").addEventListener("click", enterAdminLobby);
+$("start-game-btn").classList.add("hidden");
 $("captain-confirm-start-btn").addEventListener("click", confirmCaptainStart);
 $("captain-order-alfa-btn").addEventListener("click", () => armCaptainOrder("alfa"));
 $("captain-order-beta-btn").addEventListener("click", () => armCaptainOrder("beta"));
