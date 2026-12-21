@@ -305,7 +305,9 @@
           <div id="captain-controls" class="hidden">
             <h3>Organizar escuadras</h3>
             <div id="captain-assignments"></div>
+            <button id="captain-confirm-start-btn" class="primary" type="button">Confirmar inicio de partida</button>
           </div>
+          <p id="captain-start-status" class="admin-status" role="status">Confirmaciones: Red pendiente · Blue pendiente</p>
         </section>
 
         <p id="lobby-status" class="admin-status" role="status">
@@ -333,6 +335,18 @@
           <button id="enemy-mark-btn" class="danger" type="button">Enemigo</button>
           <button id="help-mark-btn" class="secondary" type="button">🆘 Ayuda</button>
         </div>
+        <section id="captain-order-controls" class="captain-order-controls hidden">
+          <label for="captain-order-squad">Dar orden al escuadrón</label>
+          <div class="captain-order-row">
+            <select id="captain-order-squad">
+              <option value="alfa">Alfa</option>
+              <option value="beta">Beta</option>
+              <option value="charlie">Charlie</option>
+            </select>
+            <button id="captain-order-btn" class="primary" type="button">Marcar orden en mapa</button>
+          </div>
+          <p class="hint">La nueva orden sustituye la anterior y solo la ve el escuadrón seleccionado.</p>
+        </section>
 
         <div class="status-grid">
           <div class="status-card">
