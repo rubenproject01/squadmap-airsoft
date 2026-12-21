@@ -2,7 +2,6 @@ document.getElementById("current-year").textContent =
   new Date().getFullYear();
 
 import maplibregl from "maplibre-gl";
-import { Protocol } from "pmtiles";
 import { FIELD } from "./field.js";
 import {
   initializeFirebase,
@@ -1595,37 +1594,6 @@ if (redCount === 0 || blueCount === 0) {
   }
 }
 
-
-async function installOfflineMap(e) {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const buffer = await file.arrayBuffer();
-    await new Promise((resolve, reject) => {
-      const req = indexedDB.open("squadmap-offline", 1);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains("maps"))
-          req.result.createObjectStore("maps");
-      };
-      req.onerror = () => reject(req.error);
-      req.onsuccess = () => {
-        const db = req.result,
-          tx = db.transaction("maps", "readwrite");
-        tx.objectStore("maps").put(buffer, "campo1");
-        tx.oncomplete = () => {
-          db.close();
-          resolve();
-        };
-        tx.onerror = () => reject(tx.error);
-      };
-    });
-    $("offline-map-status").textContent =
-      `Mapa guardado: ${file.name} (${(file.size / 1048576).toFixed(1)} MB)`;
-    toast("Mapa guardado.");
-  } catch (e) {
-    toast(e.message);
-  }
-}
 makeMap();
 $("register-btn").addEventListener("click", registerPlayer);
 $("show-register-btn").addEventListener("click", () =>
@@ -1719,7 +1687,6 @@ $("locate-btn").addEventListener("click", () => {
     });
   else toast("Esperando GPS.");
 });
-$("pmtiles-file").addEventListener("change", installOfflineMap);
 if ("serviceWorker" in navigator)
   window.addEventListener("load", () =>
     navigator.serviceWorker.register("./service-worker.js").catch(() => {}),
