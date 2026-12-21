@@ -819,8 +819,6 @@ function armEnemyMark() {
   toast("Modo Enemigo activado: selecciona el punto en el mapa.");
 }
 function makeMap() {
-  const protocol = new Protocol();
-  maplibregl.addProtocol("pmtiles", protocol.tile);
   state.map = new maplibregl.Map({
     container: "map",
     center: FIELD.center,
@@ -871,6 +869,33 @@ function makeMap() {
         "line-width": 3,
         "line-dasharray": [2, 1],
       },
+      
+    // Capa GeoJSON: entradas del campo
+    state.map.addSource("field-entrances", {
+      type: "geojson",
+      data: "./Fields/Entradas.geojson",
+    });
+
+    state.map.addLayer({
+      id: "field-entrances-fill",
+      type: "fill",
+      source: "field-entrances",
+      paint: {
+        "fill-color": "#32c878",
+        "fill-opacity": 0.65,
+      },
+    });
+
+    state.map.addLayer({
+      id: "field-entrances-line",
+      type: "line",
+      source: "field-entrances",
+      paint: {
+        "line-color": "#b9ffd3",
+        "line-width": 2.5,
+      },
+    });
+
     });
     
     // Capa GeoJSON: construcciones
