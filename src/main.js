@@ -463,7 +463,7 @@ function renderTeams(target, players, captains, admin = false) {
       const group = entries.filter(([, p]) => p?.team === team),
         captain = captains[team],
         capName = players[captain]?.name || "Sin asignar";
-      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3>${group.map(([uid, p]) => `<div class="lobby-member"><strong>${esc(p.name)}<strong> ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Army Rangers" : "Navy SEALs"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted">Sin jugadores</p>'}</section>`;
+      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3>${group.map(([uid, p]) => `<div class="lobby-member"><strong>${esc(p.name)}<strong> ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Army Rangers" : "Navy SEALs"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted"></p>'}</section>`;
     })
     .join("");
   if (admin) {
@@ -609,7 +609,7 @@ function renderLobby() {
     ? "Has accedido como administrador sin participar como jugador."
     : captain
       ? "Eres capitán. Asigna a todos los jugadores, incluido tú."
-      : "Solo tu capitán puede asignar escuadras.";
+      : "";
   if (captain) {
     $("captain-assignments").innerHTML = mine
       .map(
