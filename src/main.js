@@ -608,14 +608,23 @@ function renderLobby() {
   $("squad-status").textContent = !state.team
     ? "Has accedido como administrador sin participar como jugador."
     : captain
-      ? "Eres capitán. Asigna a todos los jugadores, incluido tú."
+      ? ""
       : "";
   if (captain) {
     $("captain-assignments").innerHTML = mine
       .map(
         ([uid, p]) =>
-          `<label>${esc(p.name)}<select data-squad-uid="${esc(uid)}"><option value=""></option>${["alfa", "beta", "charlie"].map((x) => `<option value="${x}" ${squadFor(uid) === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>`,
-      )
+`<label class="squad-player-row">
+  <strong>${esc(p.name)}</strong>
+  <select data-squad-uid="${esc(uid)}">
+    <option value="">Sin asignar</option>
+    ${["alfa", "beta", "charlie"].map((x) =>
+      `<option value="${x}" ${squadFor(uid) === x ? "selected" : ""}>
+        ${x[0].toUpperCase() + x.slice(1)}
+      </option>`
+    ).join("")}
+  </select>
+</label>`,      )
       .join("");
     $("captain-assignments")
       .querySelectorAll("select")
