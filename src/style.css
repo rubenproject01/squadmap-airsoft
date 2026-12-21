@@ -167,3 +167,26 @@ body {
 /* Botones de elección de equipo del administrador, unidos entre sí */
 #admin-join-red-btn { border-radius: 11px 0 0 11px; }
 #admin-join-blue-btn { border-radius: 0 11px 11px 0; }
+
+.squad-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0;
+  padding: 5px 0;
+}
+
+.squad-player-row strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.squad-player-row select {
+  width: 125px;
+  min-width: 125px;
+  margin: 0;
+  padding: 8px;
+  min-height: 38px;
+}
