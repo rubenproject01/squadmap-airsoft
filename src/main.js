@@ -820,7 +820,7 @@ function subscribeGame() {
           const key = `${kind}-${uid}`;
           if (mark?.expiresAt > Date.now()) {
             seen.add(key);
-            addOrUpdateMarker(key, { ...mark, kind });
+            addOrUpdateMarker(key, { ...mark, kind, color: "#ef4444" });
             state.markerExpiries.set(key, mark.expiresAt);
             setTimeout(() => {
               if (state.markerExpiries.get(key) === mark.expiresAt && Date.now() >= mark.expiresAt) {
@@ -1274,7 +1274,7 @@ function addOrUpdateMarker(id, p) {
     const el = document.createElement("div");
     const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
     el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : p.kind === "order" ? "order-marker" : isOwnPlayer ? "player-marker own-player-marker" : "player-marker"}`;
-    el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
+    el.style.background = (p.kind === "enemy" || p.kind === "help") ? "#ef4444" : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
     el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.kind === "order" ? `Orden del escuadrón ${String(p.squad || "").toUpperCase()}` : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
     if (p.kind === "enemy") el.textContent = "!";
     if (p.kind === "help") el.textContent = "SOS";
@@ -1289,7 +1289,7 @@ function addOrUpdateMarker(id, p) {
     m.setLngLat([p.lng, p.lat]);
     const el = m.getElement();
     if (el) {
-      el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
+      el.style.background = (p.kind === "enemy" || p.kind === "help") ? "#ef4444" : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
       const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
       el.classList.toggle("own-player-marker", isOwnPlayer);
       if (isOwnPlayer) {
@@ -1298,6 +1298,12 @@ function addOrUpdateMarker(id, p) {
       } else if (p.kind === "order") {
         el.textContent = String(p.squad || "a")[0].toUpperCase();
         el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
+      } else if (p.kind === "enemy") {
+        el.textContent = "!";
+        el.title = "Enemigo";
+      } else if (p.kind === "help") {
+        el.textContent = "SOS";
+        el.title = "Ayuda";
       } else if (p.kind === "player") {
         el.textContent = "";
         el.title = p.name || "Jugador";
