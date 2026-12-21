@@ -36,6 +36,11 @@ const state = {
   currentLocation: null,
   mapClick: null,
   placingEnemy: false,
+  placingOrder: false,
+  startConfirmations: {},
+  startCountdownEndsAt: 0,
+  startCountdownInterval: null,
+  startCountdownTimer: null,
   markers: new Map(),
   markerExpiries: new Map(),
   gameUnsubs: [],
@@ -460,11 +465,25 @@ function enterLobby() {
       (s) => {
         state.captains = s.val() || {};
         renderLobby();
+        renderCaptainStartStatus();
       },
       (e) => {
         $("lobby-status").textContent = e.message;
       },
     ),
+  );
+  state.lobbyUnsubs.push(
+    onValue(dbRef(`games/${g}/startConfirmations`), (s) => {
+      state.startConfirmations = s.val() || {};
+      renderCaptainStartStatus();
+      maybeStartCaptainCountdown().catch((e) => toast(`No se pudo preparar la cuenta atrás: ${e.message}`));
+    }, (e) => toast(`Error leyendo confirmaciones: ${e.message}`)),
+  );
+  state.lobbyUnsubs.push(
+    onValue(dbRef(`games/${g}/startControl/countdown`), (s) => {
+      const countdown = s.val();
+      if (countdown?.endsAt) beginCaptainCountdown(Number(countdown.endsAt));
+    }, (e) => toast(`Error leyendo cuenta atrás: ${e.message}`)),
   );
   state.lobbyUnsubs.push(
     onValue(
@@ -578,9 +597,16 @@ async function startGame() {
 
   // Consultar primero el registro existente para no reactivar a un jugador
   // que ya ha confirmado su muerte y ha recargado la página.
-  const infoSnap = await get(dbRef(`games/${state.game}/info`));
+  const [infoSnap, captainsSnap, squadsSnap] = await Promise.all([
+    get(dbRef(`games/${state.game}/info`)),
+    get(dbRef(`games/${state.game}/captains`)),
+    get(dbRef(`games/${state.game}/squads/${state.team}`)),
+  ]);
+  state.captains = captainsSnap.val() || {};
+  state.squads = squadsSnap.val() || {};
   state.gameStartedAt = Number(infoSnap.val()?.startedAt) || Date.now();
   state.gameOver = false;
+  state.gameClosing = false;
   state.gameResultShown = false;
   const ownRef = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
   const ownSnap = await get(ownRef);
@@ -596,6 +622,7 @@ async function startGame() {
   $("leave-btn").disabled = state.dead;
   $("enemy-mark-btn").disabled = state.dead;
   $("help-mark-btn").disabled = state.dead;
+  updateCaptainOrderControls();
 
   try {
     subscribeGame();
@@ -697,6 +724,24 @@ function subscribeGame() {
       renderTeamPlayerMarkers();
     }),
   );
+  // Cada jugador escucha exclusivamente las órdenes de su propio escuadrón.
+  const ownSquad = squadFor(state.uid);
+  const orderId = `captain-order-${state.team}-${ownSquad}`;
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/captainOrders/${state.team}/${ownSquad}`), (s) => {
+      const order = s.val();
+      if (order && Number.isFinite(order.lat) && Number.isFinite(order.lng)) {
+        addOrUpdateMarker(orderId, {
+          ...order,
+          kind: "order",
+          color: SQUAD_COLORS[ownSquad],
+          squad: ownSquad,
+        });
+      } else {
+        removeMarker(orderId);
+      }
+    }, (e) => toast(`Error leyendo la orden de tu escuadrón: ${e.message}`)),
+  );
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/teamPlayers/${state.team}`), (s) => {
       state.teamPlayerData = s.val() || {};
@@ -731,6 +776,151 @@ function subscribeGame() {
     );
   }
 }
+function renderCaptainStartStatus() {
+  const status = $("captain-start-status");
+  const button = $("captain-confirm-start-btn");
+  if (!status || !button) return;
+  const red = state.startConfirmations?.red?.confirmed === true;
+  const blue = state.startConfirmations?.blue?.confirmed === true;
+  status.textContent = `Confirmaciones: Red ${red ? "✓" : "pendiente"} · Blue ${blue ? "✓" : "pendiente"}`;
+  const isCaptain = state.captains?.[state.team] === state.uid;
+  button.classList.toggle("hidden", !isCaptain);
+  button.disabled = !isCaptain || state.startConfirmations?.[state.team]?.confirmed === true;
+  if (button.disabled && isCaptain) button.textContent = "Confirmación enviada";
+}
+
+async function confirmCaptainStart() {
+  const team = state.team;
+  const g = state.game;
+  if (!g || !team || state.captains?.[team] !== state.uid) {
+    toast("Solo el capitán asignado puede confirmar el inicio.");
+    return;
+  }
+  if (state.startConfirmations?.[team]?.confirmed === true) return;
+  const button = $("captain-confirm-start-btn");
+  if (button) button.disabled = true;
+  try {
+    const [lobbySnap, squadSnap] = await Promise.all([
+      get(dbRef(`games/${g}/lobby`)),
+      get(dbRef(`games/${g}/squads/${team}`)),
+    ]);
+    const lobby = lobbySnap.val() || {};
+    const squads = squadSnap.val() || {};
+    const startedAt = Date.now();
+    const statusWrites = [];
+    for (const [uid, player] of Object.entries(lobby)) {
+      if (player?.team !== team) continue;
+      statusWrites.push(set(dbRef(`games/${g}/teamStatus/${team}/${uid}`), {
+        uid,
+        name: player.name || "Jugador",
+        team,
+        squad: squads[uid] || "alfa",
+        alive: true,
+        startedAt,
+      }));
+    }
+    await Promise.all(statusWrites);
+    await set(dbRef(`games/${g}/startConfirmations/${team}`), {
+      confirmed: true,
+      uid: state.uid,
+      confirmedAt: Date.now(),
+    });
+    toast(`El equipo ${team === "red" ? "Red" : "Blue"} ha confirmado el inicio.`);
+  } catch (e) {
+    if (button) button.disabled = false;
+    toast(`No se pudo confirmar: ${e.message}`);
+  }
+}
+
+async function maybeStartCaptainCountdown() {
+  if (state.startConfirmations?.red?.confirmed !== true ||
+      state.startConfirmations?.blue?.confirmed !== true ||
+      !state.game) return;
+  const countdownRef = dbRef(`games/${state.game}/startControl/countdown`);
+  const result = await runTransaction(countdownRef, (current) => {
+    if (current) return;
+    const now = Date.now();
+    return { endsAt: now + 5000, createdAt: now };
+  }, { applyLocally: false });
+  if (result.snapshot?.exists()) {
+    const endsAt = Number(result.snapshot.val()?.endsAt);
+    if (endsAt) beginCaptainCountdown(endsAt);
+  }
+}
+
+function beginCaptainCountdown(endsAt) {
+  if (!Number.isFinite(endsAt) || state.started || state.gameOver) return;
+  if (state.startCountdownEndsAt === endsAt && state.startCountdownTimer) return;
+  if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
+  if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
+  state.startCountdownEndsAt = endsAt;
+  const status = $("captain-start-status");
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    if (status) status.textContent = seconds > 0
+      ? `¡Confirmados los dos equipos! La partida comienza en ${seconds}…`
+      : "Iniciando partida…";
+    if (seconds <= 0 && state.startCountdownInterval) {
+      clearInterval(state.startCountdownInterval);
+      state.startCountdownInterval = null;
+    }
+  };
+  tick();
+  state.startCountdownInterval = setInterval(tick, 200);
+  state.startCountdownTimer = setTimeout(async () => {
+    state.startCountdownTimer = null;
+    if (state.started || !state.game) return;
+    try {
+      await update(dbRef(`games/${state.game}/info`), {
+        status: "active",
+        startedAt: endsAt,
+      });
+    } catch (e) {
+      toast(`No se pudo iniciar la partida: ${e.message}`);
+    }
+  }, Math.max(0, endsAt - Date.now()));
+}
+
+function updateCaptainOrderControls() {
+  const controls = $("captain-order-controls");
+  if (!controls) return;
+  const isCaptain = state.captains?.[state.team] === state.uid;
+  controls.classList.toggle("hidden", !isCaptain);
+  const button = $("captain-order-btn");
+  if (button) button.disabled = !isCaptain || state.dead || state.gameOver;
+  const select = $("captain-order-squad");
+  if (select) select.disabled = !isCaptain || state.dead || state.gameOver;
+}
+
+function armCaptainOrder() {
+  if (!state.started || state.dead || state.gameOver ||
+      state.captains?.[state.team] !== state.uid) return;
+  state.orderSquad = $("captain-order-squad")?.value || "alfa";
+  state.placingEnemy = false;
+  state.placingOrder = true;
+  toast(`Orden para ${state.orderSquad.toUpperCase()}: selecciona una ubicación en el mapa.`);
+}
+
+async function placeCaptainOrder(squad, coordinates) {
+  if (!state.game || !state.started || state.dead ||
+      state.captains?.[state.team] !== state.uid) return;
+  if (!["alfa", "beta", "charlie"].includes(squad) || !coordinates) return;
+  const [lng, lat] = coordinates;
+  try {
+    await set(dbRef(`games/${state.game}/captainOrders/${state.team}/${squad}`), {
+      lat,
+      lng,
+      team: state.team,
+      squad,
+      createdBy: state.uid,
+      createdAt: Date.now(),
+    });
+    toast(`Nueva orden enviada a ${squad.toUpperCase()}.`);
+  } catch (e) {
+    toast(`No se pudo guardar la orden: ${e.message}`);
+  }
+}
+
 function startGps() {
   if (!navigator.geolocation) {
     $("gps-status").textContent = "No disponible";
@@ -814,6 +1004,7 @@ function markHelp() {
 }
 function armEnemyMark() {
   if (!state.game || !state.started) return;
+  state.placingOrder = false;
   state.placingEnemy = true;
   toast("Modo Enemigo activado: selecciona el punto en el mapa.");
 }
@@ -928,10 +1119,15 @@ function makeMap() {
 
   });
   state.map.on("click", (e) => {
-    if (!state.started || !state.placingEnemy) return;
+    if (!state.started) return;
     state.mapClick = [e.lngLat.lng, e.lngLat.lat];
-    state.placingEnemy = false;
-    placeTeamMark("enemy", state.mapClick);
+    if (state.placingOrder) {
+      state.placingOrder = false;
+      placeCaptainOrder(state.orderSquad || "alfa", state.mapClick);
+    } else if (state.placingEnemy) {
+      state.placingEnemy = false;
+      placeTeamMark("enemy", state.mapClick);
+    }
     state.mapClick = null;
   });
 }
@@ -971,11 +1167,12 @@ function addOrUpdateMarker(id, p) {
   if (!m) {
     const el = document.createElement("div");
     const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
-    el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : isOwnPlayer ? "player-marker own-player-marker" : "player-marker"}`;
+    el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : p.kind === "order" ? "order-marker" : isOwnPlayer ? "player-marker own-player-marker" : "player-marker"}`;
     el.style.background = p.color || (p.team === "red" ? "#ef4444" : "#2388d1");
-    el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
+    el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.kind === "order" ? `Orden del escuadrón ${String(p.squad || "").toUpperCase()}` : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
     if (p.kind === "enemy") el.textContent = "!";
     if (p.kind === "help") el.textContent = "SOS";
+    if (p.kind === "order") el.textContent = String(p.squad || "a")[0].toUpperCase();
     if (p.kind === "grave") el.textContent = "🪦";
     if (isOwnPlayer) el.textContent = "★";
     m = new maplibregl.Marker({ element: el })
@@ -992,6 +1189,9 @@ function addOrUpdateMarker(id, p) {
       if (isOwnPlayer) {
         el.textContent = "★";
         el.title = `Tu posición · ${p.name || "Tú"}`;
+      } else if (p.kind === "order") {
+        el.textContent = String(p.squad || "a")[0].toUpperCase();
+        el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
       } else if (p.kind === "player") {
         el.textContent = "";
         el.title = p.name || "Jugador";
@@ -1100,7 +1300,8 @@ function showGameResult(result) {
   }
   state.currentLocation = null;
   state.placingEnemy = false;
-  ["leave-btn", "enemy-mark-btn", "help-mark-btn"].forEach((id) => { if ($(id)) $(id).disabled = true; });
+  state.placingOrder = false;
+  ["leave-btn", "enemy-mark-btn", "help-mark-btn", "captain-order-btn", "captain-order-squad"].forEach((id) => { if ($(id)) $(id).disabled = true; });
   if (state.gameResultShown) return;
   state.gameResultShown = true;
   const winner = result.winnerTeam === "draw" ? "EMPATE" : `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "Navy SEALs" : "Army Rangers"}!`;
@@ -1149,6 +1350,8 @@ async function confirmDeath() {
     state.dead = true;
     state.currentLocation = null;
     state.placingEnemy = false;
+    state.placingOrder = false;
+    updateCaptainOrderControls();
     if (state.watchId !== null) {
       navigator.geolocation.clearWatch(state.watchId);
       state.watchId = null;
@@ -1180,6 +1383,11 @@ async function leaveGame(silent = false) {
 
   unsub(state.lobbyUnsubs);
   unsub(state.gameUnsubs);
+  if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
+  if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
+  state.startCountdownInterval = null;
+  state.startCountdownTimer = null;
+  state.startCountdownEndsAt = 0;
 
   if (squadUnsub) {
     squadUnsub();
@@ -1225,6 +1433,7 @@ async function leaveGame(silent = false) {
   state.currentLocation = null;
   state.mapClick = null;
   state.placingEnemy = false;
+  state.placingOrder = false;
   state.gameClosing = false;
 
   for (const id of [...state.markers.keys()]) {
@@ -1356,7 +1565,7 @@ async function createGame() {
   try {
     const old = await get(dbRef(`games/${g}/info`));
     if (old.exists()) throw Error("El código ya existe.");
-    await set(dbRef(`games/${g}/info`), {
+    await update(dbRef(`games/${g}/info`), {
       code: g,
       status: "waiting",
       createdAt: serverTimestamp(),
@@ -1567,7 +1776,9 @@ if (redCount === 0 || blueCount === 0) {
     const changes = {
       "info/status": "active",
       "info/startedAt": startedAt,
-      "result": null
+      "result": null,
+      "startConfirmations": null,
+      "startControl/countdown": null
     };
 
     for (const [uid, player] of players) {
