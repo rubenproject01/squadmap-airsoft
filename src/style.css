@@ -143,6 +143,14 @@ body {
 }
 .squad-order-btn.squad-alfa { background: #397c50; }
 .squad-order-btn.squad-beta { background: #92751f; }
+
+#setup-panel footer {
+  text-align: center;
+  padding: 18px 0 0;
+  margin-top: 18px;
+  font-size: 11px;
+  color: #718278;
+}
 .squad-order-btn.squad-charlie { background: #684b91; }
 .squad-order-btn.placing { outline: 3px solid #fff; outline-offset: 2px; }
 .squad-order-btn:disabled { opacity: .45; cursor: not-allowed; }
