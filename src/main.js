@@ -859,6 +859,7 @@ function makeMap() {
       source: "field-outline",
       paint: { "fill-color": "#e6b84a", "fill-opacity": 0.12 },
     });
+    
     state.map.addLayer({
       id: "field-line",
       type: "line",
@@ -868,7 +869,8 @@ function makeMap() {
         "line-width": 3,
         "line-dasharray": [2, 1],
       },
-      
+    });
+
     // Capa GeoJSON: entradas del campo
     state.map.addSource("field-entrances", {
       type: "geojson",
@@ -895,7 +897,6 @@ function makeMap() {
       },
     });
 
-    });
     
     // Capa GeoJSON: construcciones
     state.map.addSource("construccion", {
