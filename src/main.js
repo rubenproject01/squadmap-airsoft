@@ -995,9 +995,15 @@ async function placeTeamMark(kind, coordinates) {
   );
 
   try {
-    // Obtener la diferencia entre el reloj del dispositivo y el de Firebase.
-    const offsetSnap = await get(dbRef(".info/serverTimeOffset"));
-    const serverOffset = Number(offsetSnap.val() || 0);
+    // Obtener el desfase horario mediante el listener especial de Firebase.
+    const serverOffset = await new Promise((resolve, reject) => {
+      onValue(
+        dbRef(".info/serverTimeOffset"),
+        (snapshot) => resolve(Number(snapshot.val()) || 0),
+        (error) => reject(error),
+        { onlyOnce: true }
+      );
+    });
 
     const result = await runTransaction(
       markRef,
