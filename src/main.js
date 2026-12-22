@@ -1015,7 +1015,7 @@ function updateCaptainOrderControls() {
 
       button.innerHTML = `
         ${squadBadgeSvg(squad)}
-        <span>Orden · ${label}</span>
+        <span>${label}</span>
       `;
 
       button.disabled = !isCaptain || state.dead || state.gameOver;
