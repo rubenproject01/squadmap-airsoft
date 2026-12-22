@@ -190,3 +190,30 @@ body {
   padding: 8px;
   min-height: 38px;
 }
+
+
+/* Botones de acciones del mapa */
+.map-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #d8e6db;
+  color: #17231b;
+}
+
+.map-action-icon {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.enemy-crosshair {
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: #c90000;
+  stroke-width: 3.5;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  flex-shrink: 0;
+}
