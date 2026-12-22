@@ -291,3 +291,11 @@ body {
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
+
+
+/* Selección única para los seis botones */
+.map-actions button.selected,
+.squad-order-btn.selected {
+  outline: 3px solid #fff !important;
+  outline-offset: 2px;
+}
