@@ -338,11 +338,28 @@
 
         <div id="map" aria-label="Mapa de la partida"></div>
 
-        <div class="map-actions">
-          <button id="locate-btn" class="secondary" type="button">◎ Mi posición</button>
-          <button id="enemy-mark-btn" class="danger" type="button">Enemigo</button>
-          <button id="help-mark-btn" class="secondary" type="button">🆘 Ayuda</button>
-        </div>
+
+<div class="map-actions">
+  <button id="locate-btn" class="secondary" type="button">
+    <span class="map-action-icon" aria-hidden="true">📍</span>
+    Mi posición
+  </button>
+
+  <button id="help-mark-btn" class="secondary" type="button">
+    <span class="map-action-icon" aria-hidden="true">🆘</span>
+    Ayuda
+  </button>
+
+  <button id="enemy-mark-btn" class="secondary" type="button">
+    <svg class="enemy-crosshair" viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="19" />
+      <path d="M24 2v44 M2 24h44" />
+      <path d="M20 9h8 M20 39h8 M9 20v8 M39 20v8" />
+    </svg>
+    Enemigo
+  </button>
+</div>
+
         <section id="captain-order-controls" class="captain-order-controls hidden">
        
           <div class="captain-order-buttons">
