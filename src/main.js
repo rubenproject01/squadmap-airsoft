@@ -1436,17 +1436,13 @@ m = new maplibregl.Marker({ element: el })
   .setLngLat([p.lng, p.lat])
   .addTo(state.map);
 
-if (p.kind === "help") {
-  m.getElement().parentElement.style.zIndex = "10000";
-}
+m.getElement().style.zIndex = p.kind === "help" ? "10000" : "";
 
 state.markers.set(id, m);
   } else {
     m.setLngLat([p.lng, p.lat]);
     const el = m.getElement();
-    if (p.kind === "help") {
-  el.parentElement.style.zIndex = "10000";
-}
+m.getElement().style.zIndex = p.kind === "help" ? "10000" : "";
     if (el) {
       el.style.background = p.kind === "order"
   ? "transparent"
