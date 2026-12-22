@@ -1019,10 +1019,6 @@ function updateCaptainOrderControls() {
       `;
 
       button.disabled = !isCaptain || state.dead || state.gameOver;
-      button.classList.toggle(
-        "placing",
-        state.placingOrder && state.orderSquad === squad
-      );
     }
   }
 }
@@ -1031,12 +1027,16 @@ function updateCaptainOrderControls() {
 function armCaptainOrder(squad) {
   if (!state.started || state.dead || state.gameOver ||
       state.captains?.[state.team] !== state.uid) return;
+
   if (!["alfa", "beta", "charlie"].includes(squad)) return;
+
   state.orderSquad = squad;
   state.placingEnemy = false;
   state.placingOrder = true;
+
   selectUniqueButton(`captain-order-${squad}-btn`);
   updateCaptainOrderControls();
+
   toast(`Orden para ${squad.toUpperCase()}: selecciona una ubicación en el mapa.`);
 }
 
@@ -1176,17 +1176,28 @@ async function placeTeamMark(kind, coordinates) {
 }
 function markHelp() {
   if (!state.currentLocation) {
-    selectUniqueButton("help-mark-btn");
     toast("Todavía no tenemos tu GPS. Espera a que se localice tu posición.");
     return;
   }
-  placeTeamMark("help", [state.currentLocation.lng, state.currentLocation.lat]);
+
+  state.placingEnemy = false;
+  state.placingOrder = false;
+
+  selectUniqueButton("help-mark-btn");
+
+  placeTeamMark("help", [
+    state.currentLocation.lng,
+    state.currentLocation.lat
+  ]);
 }
 function armEnemyMark() {
-  selectUniqueButton("enemy-mark-btn");
   if (!state.game || !state.started) return;
+
   state.placingOrder = false;
   state.placingEnemy = true;
+
+  selectUniqueButton("enemy-mark-btn");
+
   toast("Modo Enemigo activado: selecciona el punto en el mapa.");
 }
 function makeMap() {
@@ -1415,8 +1426,10 @@ function selectUniqueButton(id) {
   ];
 
   allButtons.forEach(buttonId => {
-    $(buttonId)?.classList.toggle("selected", buttonId === id);
+    $(buttonId)?.classList.remove("selected", "placing");
   });
+
+  if (id) $(id)?.classList.add("selected");
 }
 
 
@@ -2102,13 +2115,19 @@ $("captain-order-charlie-btn").addEventListener("click", () => armCaptainOrder("
 $("enemy-mark-btn").addEventListener("click", armEnemyMark);
 $("help-mark-btn").addEventListener("click", markHelp);
 $("locate-btn").addEventListener("click", () => {
+  state.placingEnemy = false;
+  state.placingOrder = false;
+
   selectUniqueButton("locate-btn");
-  if (state.currentLocation)
+
+  if (state.currentLocation) {
     state.map.flyTo({
       center: [state.currentLocation.lng, state.currentLocation.lat],
       zoom: 18,
     });
-  else toast("Esperando GPS.");
+  } else {
+    toast("Esperando GPS.");
+  }
 });
 if ("serviceWorker" in navigator)
   window.addEventListener("load", () =>
