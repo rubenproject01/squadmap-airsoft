@@ -217,3 +217,27 @@ body {
   stroke-linejoin: miter;
   flex-shrink: 0;
 }
+
+
+/* Mira roja de enemigo en el mapa */
+.enemy-map-marker {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent !important;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.enemy-map-marker .enemy-crosshair {
+  width: 36px;
+  height: 36px;
+  fill: none;
+  stroke: #c90000;
+  stroke-width: 3.5;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
