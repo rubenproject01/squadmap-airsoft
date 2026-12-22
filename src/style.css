@@ -105,9 +105,11 @@ body {
 .captain-order-row button { flex: 1; }
 
 /* Emblema de escuadrón: el escudo es el marcador completo */
+
+/* Marcadores de escuadrón en el mapa */
 .order-marker {
-  width: 31px;
-  height: 31px;
+  width: 37.2px;
+  height: 37.2px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -117,6 +119,28 @@ body {
   box-shadow: none;
   padding: 0;
 }
+
+.order-marker .squad-badge-icon {
+  width: 37.2px;
+  height: 37.2px;
+  display: block;
+  flex-shrink: 0;
+
+  /* Sombra exterior similar a SOS */
+  filter:
+    drop-shadow(0 2px 3px rgba(0, 0, 0, 0.75))
+    drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
+}
+
+/* Emblemas en los botones */
+.squad-order-btn .squad-badge-icon {
+  width: 27.6px;
+  height: 32.4px;
+  filter:
+    drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65))
+    drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
+}
+
 
 .squad-badge-icon {
   display: block;
