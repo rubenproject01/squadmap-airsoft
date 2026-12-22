@@ -1269,10 +1269,7 @@ function makeMap() {
       layers: [{ id: "osm", type: "raster", source: "osm" }],
     },
   });
-  state.map.addControl(
-    new maplibregl.NavigationControl({ visualizePitch: false }),
-    "top-right",
-  );
+
 
   state.map.on("move", updateOffscreenIndicators);
 state.map.on("resize", updateOffscreenIndicators);
@@ -1487,7 +1484,8 @@ function updateOffscreenIndicators() {
 
   const width = container.clientWidth;
   const height = container.clientHeight;
-  const margin = 22;
+  const marginX = 6;  // Laterales izquierdo y derecho
+const marginY = 22; // Parte superior e inferior
   const centerX = width / 2;
   const centerY = height / 2;
   const candidates = [];
@@ -1523,13 +1521,13 @@ if (largeMarkerVisible) continue;
 
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) continue;
 
-    const tx = Math.abs(dx) > 0
-      ? (width / 2 - margin) / Math.abs(dx)
-      : Infinity;
+const tx = Math.abs(dx) > 0
+  ? (width / 2 - marginX) / Math.abs(dx)
+  : Infinity;
 
-    const ty = Math.abs(dy) > 0
-      ? (height / 2 - margin) / Math.abs(dy)
-      : Infinity;
+const ty = Math.abs(dy) > 0
+  ? (height / 2 - marginY) / Math.abs(dy)
+  : Infinity;
 
     const t = Math.min(tx, ty);
 
@@ -1564,17 +1562,17 @@ if (largeMarkerVisible) continue;
     group.forEach((item, index) => {
       const offset = (index - (group.length - 1) / 2) * 25;
 
-      if (side === "top" || side === "bottom") {
-        item.x = Math.max(
-          margin,
-          Math.min(width - margin, item.x + offset)
-        );
-      } else {
-        item.y = Math.max(
-          margin,
-          Math.min(height - margin, item.y + offset)
-        );
-      }
+if (side === "top" || side === "bottom") {
+  item.x = Math.max(
+    marginX,
+    Math.min(width - marginX, item.x + offset)
+  );
+} else {
+  item.y = Math.max(
+    marginY,
+    Math.min(height - marginY, item.y + offset)
+  );
+}
     });
   }
 
