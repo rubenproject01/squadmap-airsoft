@@ -209,6 +209,43 @@ const code = (v) =>
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, "");
 const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+function askHelpConfirmation() {
+  const dialog = $("help-confirm-dialog");
+
+  if (!dialog?.showModal) {
+    return Promise.resolve(
+      window.confirm(
+        "¿Confirmas que necesitas ayuda? Se enviará una señal SOS."
+      )
+    );
+  }
+
+  return new Promise((resolve) => {
+    const finish = (accepted) => {
+      dialog.close();
+      $("help-confirm-accept").removeEventListener("click", accept);
+      $("help-confirm-cancel").removeEventListener("click", cancel);
+      dialog.removeEventListener("cancel", onCancel);
+      resolve(accepted);
+    };
+
+    const accept = () => finish(true);
+    const cancel = () => finish(false);
+    const onCancel = (event) => {
+      event.preventDefault();
+      finish(false);
+    };
+
+    $("help-confirm-accept").addEventListener("click", accept);
+    $("help-confirm-cancel").addEventListener("click", cancel);
+    dialog.addEventListener("cancel", onCancel);
+
+    dialog.showModal();
+  });
+}
+
+
 function toast(m) {
   $("toast").textContent = m;
   $("toast").classList.add("show");
@@ -1177,9 +1214,18 @@ async function placeTeamMark(kind, coordinates) {
     toast(`No se pudo colocar la marca: ${e.message}`);
   }
 }
-function markHelp() {
+async function markHelp() {
   if (!state.currentLocation) {
     toast("Todavía no tenemos tu GPS. Espera a que se localice tu posición.");
+    return;
+  }
+
+  if (!state.game || !state.started || state.dead) return;
+
+  const confirmed = await askHelpConfirmation();
+
+  if (!confirmed) {
+    toast("Solicitud de ayuda cancelada.");
     return;
   }
 
@@ -1188,7 +1234,7 @@ function markHelp() {
 
   selectUniqueButton("help-mark-btn");
 
-  placeTeamMark("help", [
+  await placeTeamMark("help", [
     state.currentLocation.lng,
     state.currentLocation.lat
   ]);
@@ -1386,13 +1432,21 @@ if (p.kind === "order") {
 }
     if (p.kind === "grave") el.textContent = "🪦";
     if (isOwnPlayer) el.textContent = "★";
-    m = new maplibregl.Marker({ element: el })
-      .setLngLat([p.lng, p.lat])
-      .addTo(state.map);
-    state.markers.set(id, m);
+m = new maplibregl.Marker({ element: el })
+  .setLngLat([p.lng, p.lat])
+  .addTo(state.map);
+
+if (p.kind === "help") {
+  m.getElement().parentElement.style.zIndex = "10000";
+}
+
+state.markers.set(id, m);
   } else {
     m.setLngLat([p.lng, p.lat]);
     const el = m.getElement();
+    if (p.kind === "help") {
+  el.parentElement.style.zIndex = "10000";
+}
     if (el) {
       el.style.background = p.kind === "order"
   ? "transparent"
