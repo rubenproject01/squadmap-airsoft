@@ -1470,7 +1470,7 @@ m.getElement().style.zIndex = p.kind === "help" ? "10000" : "";
     }
   }
 
-  dateOffscreenIndicators();
+updateOffscreenIndicators();
 }
 
 
