@@ -1482,13 +1482,16 @@ function updateOffscreenIndicators() {
     container.appendChild(state.offscreenLayer);
   }
 
-  const width = container.clientWidth;
-  const height = container.clientHeight;
-  const marginX = 6;  // Laterales izquierdo y derecho
-const marginY = 22; // Parte superior e inferior
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const candidates = [];
+const width = container.clientWidth;
+const height = container.clientHeight;
+
+const marginX = 10;
+const marginY = 22;
+
+const centerX = width / 2;
+const centerY = height / 2;
+const mapRect = container.getBoundingClientRect();
+const candidates = [];
 
   for (const [id, marker] of state.markers.entries()) {
     const isOwnPosition = id === `player-${state.uid}`;
@@ -1503,14 +1506,32 @@ const point = state.map.project(position);
 
 const originalElement = marker.getElement();
 const markerRect = originalElement.getBoundingClientRect();
-const mapRect = container.getBoundingClientRect();
 
-// Comprobar si el icono grande todavía es visible.
-const largeMarkerVisible =
-  markerRect.right > mapRect.left &&
-  markerRect.left < mapRect.right &&
-  markerRect.bottom > mapRect.top &&
-  markerRect.top < mapRect.bottom;
+// Calcular qué porcentaje del icono grande permanece visible.
+const visibleWidth = Math.max(
+  0,
+  Math.min(markerRect.right, mapRect.right) -
+  Math.max(markerRect.left, mapRect.left)
+);
+
+const visibleHeight = Math.max(
+  0,
+  Math.min(markerRect.bottom, mapRect.bottom) -
+  Math.max(markerRect.top, mapRect.top)
+);
+
+const markerArea = Math.max(
+  1,
+  markerRect.width * markerRect.height
+);
+
+const visibleRatio =
+  (visibleWidth * visibleHeight) / markerArea;
+
+const largeMarkerVisible = visibleRatio >= 0.20;
+
+// Nunca mostrar el grande y la miniatura simultáneamente.
+originalElement.style.opacity = largeMarkerVisible ? "" : "0";
 
 if (largeMarkerVisible) continue;
 
@@ -1559,21 +1580,21 @@ const ty = Math.abs(dy) > 0
   for (const side of ["top", "bottom", "left", "right"]) {
     const group = candidates.filter(item => item.side === side);
 
-    group.forEach((item, index) => {
-      const offset = (index - (group.length - 1) / 2) * 25;
+group.forEach((item, index) => {
+  const offset = (index - (group.length - 1) / 2) * 25;
 
-if (side === "top" || side === "bottom") {
-  item.x = Math.max(
-    marginX,
-    Math.min(width - marginX, item.x + offset)
-  );
-} else {
-  item.y = Math.max(
-    marginY,
-    Math.min(height - marginY, item.y + offset)
-  );
-}
-    });
+  if (side === "top" || side === "bottom") {
+    item.x = Math.max(
+      marginX,
+      Math.min(width - marginX - 20, item.x + offset)
+    );
+  } else {
+    item.y = Math.max(
+      marginY + 10,
+      Math.min(height - marginY - 10, item.y + offset)
+    );
+  }
+});
   }
 
   const activeIds = new Set();
@@ -1598,8 +1619,10 @@ element.innerHTML = `
     icon.innerHTML = item.icon;
     icon.style.background = item.background;
 
-    element.style.left = `${item.x}px`;
-    element.style.top = `${item.y}px`;
+const lateral = item.side === "left" || item.side === "right";
+
+element.style.left = `${lateral ? item.x - 10 : item.x}px`;
+element.style.top = `${lateral ? item.y - 10 : item.y}px`;
   }
 
   // Eliminar los indicadores que ya no sean necesarios.
