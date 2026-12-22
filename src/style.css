@@ -402,15 +402,3 @@ body {
   text-shadow: 0 1px 2px black;
 }
 
-.offscreen-direction {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
-  border-left: 8px solid white;
-  transform-origin: 0 50%;
-  filter: drop-shadow(0 1px 2px black);
-}
