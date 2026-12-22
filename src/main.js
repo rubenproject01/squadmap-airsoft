@@ -1400,6 +1400,31 @@ if (p.kind === "order") {
     }
   }
 }
+
+function selectUniqueButton(id) {
+  const allButtons = [
+    "locate-btn",
+    "help-mark-btn",
+    "enemy-mark-btn",
+    "captain-order-alfa-btn",
+    "captain-order-beta-btn",
+    "captain-order-charlie-btn"
+  ];
+
+  allButtons.forEach(buttonId => {
+    $(buttonId)?.classList.toggle(
+      "selected",
+      buttonId === id
+    );
+
+    $(buttonId)?.classList.toggle(
+      "placing",
+      false
+    );
+  });
+}
+
+
 function removeMarker(id) {
   const m = state.markers.get(id);
   if (m) {
