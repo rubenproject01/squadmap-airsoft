@@ -134,8 +134,8 @@ body {
 
 /* Emblemas en los botones */
 .squad-order-btn .squad-badge-icon {
-  width: 33.12px;
-  height: 38.88px;
+  width: 35px;
+  height: 40px;
   filter: none;
   flex-shrink: 0;
 }
