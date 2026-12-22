@@ -89,8 +89,11 @@ const state = {
   startCountdownEndsAt: 0,
   startCountdownInterval: null,
   startCountdownTimer: null,
-  markers: new Map(),
-  markerExpiries: new Map(),
+markers: new Map(),
+markerExpiries: new Map(),
+offscreenLayer: null,
+offscreenIndicators: new Map(),
+  
   gameUnsubs: [],
   adminUnsubs: [],
   adminGameUnsubs: [],
@@ -1224,6 +1227,9 @@ function makeMap() {
     new maplibregl.NavigationControl({ visualizePitch: false }),
     "top-right",
   );
+
+  state.map.on("move", updateOffscreenIndicators);
+state.map.on("resize", updateOffscreenIndicators);
   state.map.on("load", () => {
     state.map.addSource("field-outline", {
       type: "geojson",
@@ -1413,7 +1419,150 @@ if (p.kind === "order") {
       }
     }
   }
+
+  dateOffscreenIndicators();
 }
+
+
+function updateOffscreenIndicators() {
+  if (!state.map) return;
+
+  const container = state.map.getContainer();
+
+  if (!state.offscreenLayer) {
+    state.offscreenLayer = document.createElement("div");
+    state.offscreenLayer.className = "offscreen-indicators";
+    container.appendChild(state.offscreenLayer);
+  }
+
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  const margin = 22;
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const candidates = [];
+
+  for (const [id, marker] of state.markers.entries()) {
+    const isOwnPosition = id === `player-${state.uid}`;
+    const isSquadOrder =
+      id.startsWith(`captain-order-${state.team}-`);
+
+    // Solo posición propia y órdenes que este jugador puede ver.
+    if (!isOwnPosition && !isSquadOrder) continue;
+
+    const position = marker.getLngLat();
+    const point = state.map.project(position);
+
+    const inside =
+      point.x >= margin &&
+      point.x <= width - margin &&
+      point.y >= margin &&
+      point.y <= height - margin;
+
+    if (inside) continue;
+
+    const dx = point.x - centerX;
+    const dy = point.y - centerY;
+
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) continue;
+
+    const tx = Math.abs(dx) > 0
+      ? (width / 2 - margin) / Math.abs(dx)
+      : Infinity;
+
+    const ty = Math.abs(dy) > 0
+      ? (height / 2 - margin) / Math.abs(dy)
+      : Infinity;
+
+    const t = Math.min(tx, ty);
+
+    if (!Number.isFinite(t)) continue;
+
+    const x = centerX + dx * t;
+    const y = centerY + dy * t;
+
+    const side = tx < ty
+      ? (dx < 0 ? "left" : "right")
+      : (dy < 0 ? "top" : "bottom");
+
+    const originalElement = marker.getElement();
+
+    candidates.push({
+      id,
+      x,
+      y,
+      side,
+      angle: Math.atan2(dy, dx) * 180 / Math.PI,
+      icon: isOwnPosition
+        ? `<span class="offscreen-player-star">★</span>`
+        : originalElement.innerHTML,
+      background: isOwnPosition
+        ? originalElement.style.background
+        : "transparent"
+    });
+  }
+
+  // Separar indicadores que coincidan en el mismo borde.
+  for (const side of ["top", "bottom", "left", "right"]) {
+    const group = candidates.filter(item => item.side === side);
+
+    group.forEach((item, index) => {
+      const offset = (index - (group.length - 1) / 2) * 25;
+
+      if (side === "top" || side === "bottom") {
+        item.x = Math.max(
+          margin,
+          Math.min(width - margin, item.x + offset)
+        );
+      } else {
+        item.y = Math.max(
+          margin,
+          Math.min(height - margin, item.y + offset)
+        );
+      }
+    });
+  }
+
+  const activeIds = new Set();
+
+  for (const item of candidates) {
+    activeIds.add(item.id);
+
+    let element = state.offscreenIndicators.get(item.id);
+
+    if (!element) {
+      element = document.createElement("div");
+      element.className = "offscreen-indicator";
+      state.offscreenIndicators.set(item.id, element);
+      state.offscreenLayer.appendChild(element);
+    }
+
+    element.innerHTML = `
+      <span class="offscreen-icon"></span>
+      <span class="offscreen-direction"></span>
+    `;
+
+    const icon = element.querySelector(".offscreen-icon");
+    icon.innerHTML = item.icon;
+    icon.style.background = item.background;
+
+    const arrow = element.querySelector(".offscreen-direction");
+    arrow.style.transform = `rotate(${item.angle}deg)`;
+
+    element.style.left = `${item.x}px`;
+    element.style.top = `${item.y}px`;
+  }
+
+  // Eliminar los indicadores que ya no sean necesarios.
+  for (const [id, element] of state.offscreenIndicators.entries()) {
+    if (!activeIds.has(id)) {
+      element.remove();
+      state.offscreenIndicators.delete(id);
+    }
+  }
+}
+
+
 
 function selectUniqueButton(id) {
   const allButtons = [
@@ -1440,7 +1589,9 @@ function removeMarker(id) {
     state.markers.delete(id);
   }
   state.markerExpiries?.delete(id);
+  updateOffscreenIndicators();
 }
+
 function formatMatchDuration(ms) {
   const totalSeconds = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
   const hours = Math.floor(totalSeconds / 3600);
