@@ -1537,17 +1537,13 @@ function updateOffscreenIndicators() {
       state.offscreenLayer.appendChild(element);
     }
 
-    element.innerHTML = `
-      <span class="offscreen-icon"></span>
-      <span class="offscreen-direction"></span>
-    `;
+element.innerHTML = `
+  <span class="offscreen-icon"></span>
+`;
 
     const icon = element.querySelector(".offscreen-icon");
     icon.innerHTML = item.icon;
     icon.style.background = item.background;
-
-    const arrow = element.querySelector(".offscreen-direction");
-    arrow.style.transform = `rotate(${item.angle}deg)`;
 
     element.style.left = `${item.x}px`;
     element.style.top = `${item.y}px`;
