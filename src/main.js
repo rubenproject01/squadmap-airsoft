@@ -119,6 +119,46 @@ const ENEMY_ICON = `
     <path d="M20 9h8 M20 39h8 M9 20v8 M39 20v8" />
   </svg>
 `;
+
+function squadBadgeSvg(squad) {
+  const key = ["alfa", "beta", "charlie"].includes(squad)
+    ? squad
+    : "alfa";
+
+  const letter = {
+    alfa: "A",
+    beta: "B",
+    charlie: "C"
+  }[key];
+
+  const color = SQUAD_COLORS[key];
+
+  return `
+    <svg class="squad-badge-icon" viewBox="0 0 32 32"
+         xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path
+        d="M5 2 H27 V21 L16 30 L5 21 Z"
+        fill="${color}"
+        stroke="#fff"
+        stroke-width="2.2"
+        stroke-linejoin="round"
+      />
+      <text x="16" y="14.5"
+        text-anchor="middle"
+        font-size="12"
+        font-weight="900"
+        fill="#fff">${letter}</text>
+      <path
+        d="M9 17 L16 21 L23 17 M9 21 L16 25 L23 21"
+        fill="none"
+        stroke="#fff"
+        stroke-width="1.8"
+        stroke-linejoin="miter"
+      />
+    </svg>
+  `;
+}
+
 function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
 function applySquadTheme() {
   const squad = squadFor(state.uid);
@@ -959,17 +999,34 @@ function beginCaptainCountdown(endsAt) {
   }, Math.max(0, endsAt - Date.now()));
 }
 
+
 function updateCaptainOrderControls() {
   const controls = $("captain-order-controls");
   if (!controls) return;
+
   const isCaptain = state.captains?.[state.team] === state.uid;
   controls.classList.toggle("hidden", !isCaptain);
+
   for (const squad of ["alfa", "beta", "charlie"]) {
     const button = $(`captain-order-${squad}-btn`);
-    if (button) button.disabled = !isCaptain || state.dead || state.gameOver;
-    if (button) button.classList.toggle("placing", state.placingOrder && state.orderSquad === squad);
+
+    if (button) {
+      const label = squad[0].toUpperCase() + squad.slice(1);
+
+      button.innerHTML = `
+        ${squadBadgeSvg(squad)}
+        <span>Orden · ${label}</span>
+      `;
+
+      button.disabled = !isCaptain || state.dead || state.gameOver;
+      button.classList.toggle(
+        "placing",
+        state.placingOrder && state.orderSquad === squad
+      );
+    }
   }
 }
+
 
 function armCaptainOrder(squad) {
   if (!state.started || state.dead || state.gameOver ||
@@ -1296,11 +1353,17 @@ function addOrUpdateMarker(id, p) {
   isOwnPlayer ? "player-marker own-player-marker" :
   "player-marker"
 }`;
-    el.style.background = (p.kind === "enemy" || p.kind === "help") ? "#ef4444" : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
+    el.style.background = p.kind === "order"
+  ? "transparent"
+  : (p.kind === "enemy" || p.kind === "help")
+    ? "#ef4444"
+    : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
     el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.kind === "order" ? `Orden del escuadrón ${String(p.squad || "").toUpperCase()}` : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
     if (p.kind === "enemy") el.innerHTML = ENEMY_ICON;
     if (p.kind === "help") el.textContent = "SOS";
-    if (p.kind === "order") el.textContent = String(p.squad || "a")[0].toUpperCase();
+if (p.kind === "order") {
+  el.innerHTML = squadBadgeSvg(p.squad);
+}
     if (p.kind === "grave") el.textContent = "🪦";
     if (isOwnPlayer) el.textContent = "★";
     m = new maplibregl.Marker({ element: el })
@@ -1311,15 +1374,19 @@ function addOrUpdateMarker(id, p) {
     m.setLngLat([p.lng, p.lat]);
     const el = m.getElement();
     if (el) {
-      el.style.background = (p.kind === "enemy" || p.kind === "help") ? "#ef4444" : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
+      el.style.background = p.kind === "order"
+  ? "transparent"
+  : (p.kind === "enemy" || p.kind === "help")
+    ? "#ef4444"
+    : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
       const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
       el.classList.toggle("own-player-marker", isOwnPlayer);
       if (isOwnPlayer) {
         el.textContent = "★";
         el.title = `Tu posición · ${p.name || "Tú"}`;
-      } else if (p.kind === "order") {
-        el.textContent = String(p.squad || "a")[0].toUpperCase();
-        el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
+} else if (p.kind === "order") {
+  el.innerHTML = squadBadgeSvg(p.squad);
+  el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
 } else if (p.kind === "enemy") {
   el.innerHTML = ENEMY_ICON;
   el.title = "Enemigo";
