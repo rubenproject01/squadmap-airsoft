@@ -264,8 +264,8 @@ body {
 
 /* Mira roja de enemigo en el mapa */
 .enemy-map-marker {
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -276,13 +276,16 @@ body {
 }
 
 .enemy-map-marker .enemy-crosshair {
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   fill: none;
   stroke: #c90000;
   stroke-width: 3.5;
   stroke-linecap: square;
   stroke-linejoin: miter;
+  filter:
+    drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85))
+    drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
 }
 
 
