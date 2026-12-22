@@ -233,8 +233,8 @@ body {
 }
 
 .enemy-map-marker .enemy-crosshair {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   fill: none;
   stroke: #c90000;
   stroke-width: 3.5;
