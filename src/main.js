@@ -112,6 +112,13 @@ const state = {
 };
 const SQUAD_COLORS = { alfa: "#4f9d69", beta: "#c7a747", charlie: "#8b6bb1" };
 const SQUAD_DARK_COLORS = { alfa: "#244b32", beta: "#66551f", charlie: "#443258" };
+const ENEMY_ICON = `
+  <svg class="enemy-crosshair" viewBox="0 0 48 48" aria-hidden="true">
+    <circle cx="24" cy="24" r="19" />
+    <path d="M24 2v44 M2 24h44" />
+    <path d="M20 9h8 M20 39h8 M9 20v8 M39 20v8" />
+  </svg>
+`;
 function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
 function applySquadTheme() {
   const squad = squadFor(state.uid);
@@ -1281,10 +1288,17 @@ function addOrUpdateMarker(id, p) {
   if (!m) {
     const el = document.createElement("div");
     const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
-    el.className = `map-marker ${p.kind === "grave" ? "grave-marker" : p.kind === "enemy" || p.kind === "help" ? "team-mark-marker" : p.kind === "order" ? "order-marker" : isOwnPlayer ? "player-marker own-player-marker" : "player-marker"}`;
+    el.className = `map-marker ${
+  p.kind === "enemy" ? "enemy-map-marker" :
+  p.kind === "grave" ? "grave-marker" :
+  p.kind === "help" ? "team-mark-marker" :
+  p.kind === "order" ? "order-marker" :
+  isOwnPlayer ? "player-marker own-player-marker" :
+  "player-marker"
+}`;
     el.style.background = (p.kind === "enemy" || p.kind === "help") ? "#ef4444" : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
     el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.kind === "order" ? `Orden del escuadrón ${String(p.squad || "").toUpperCase()}` : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
-    if (p.kind === "enemy") el.textContent = "!";
+    if (p.kind === "enemy") el.innerHTML = ENEMY_ICON;
     if (p.kind === "help") el.textContent = "SOS";
     if (p.kind === "order") el.textContent = String(p.squad || "a")[0].toUpperCase();
     if (p.kind === "grave") el.textContent = "🪦";
@@ -1306,9 +1320,9 @@ function addOrUpdateMarker(id, p) {
       } else if (p.kind === "order") {
         el.textContent = String(p.squad || "a")[0].toUpperCase();
         el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
-      } else if (p.kind === "enemy") {
-        el.textContent = "!";
-        el.title = "Enemigo";
+} else if (p.kind === "enemy") {
+  el.innerHTML = ENEMY_ICON;
+  el.title = "Enemigo";
       } else if (p.kind === "help") {
         el.textContent = "SOS";
         el.title = "Ayuda";
