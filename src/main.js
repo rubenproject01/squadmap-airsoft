@@ -1035,6 +1035,7 @@ function armCaptainOrder(squad) {
   state.orderSquad = squad;
   state.placingEnemy = false;
   state.placingOrder = true;
+  selectUniqueButton(`captain-order-${squad}-btn`);
   updateCaptainOrderControls();
   toast(`Orden para ${squad.toUpperCase()}: selecciona una ubicación en el mapa.`);
 }
@@ -1175,12 +1176,14 @@ async function placeTeamMark(kind, coordinates) {
 }
 function markHelp() {
   if (!state.currentLocation) {
+    selectUniqueButton("help-mark-btn");
     toast("Todavía no tenemos tu GPS. Espera a que se localice tu posición.");
     return;
   }
   placeTeamMark("help", [state.currentLocation.lng, state.currentLocation.lat]);
 }
 function armEnemyMark() {
+  selectUniqueButton("enemy-mark-btn");
   if (!state.game || !state.started) return;
   state.placingOrder = false;
   state.placingEnemy = true;
@@ -1412,15 +1415,7 @@ function selectUniqueButton(id) {
   ];
 
   allButtons.forEach(buttonId => {
-    $(buttonId)?.classList.toggle(
-      "selected",
-      buttonId === id
-    );
-
-    $(buttonId)?.classList.toggle(
-      "placing",
-      false
-    );
+    $(buttonId)?.classList.toggle("selected", buttonId === id);
   });
 }
 
@@ -2107,6 +2102,7 @@ $("captain-order-charlie-btn").addEventListener("click", () => armCaptainOrder("
 $("enemy-mark-btn").addEventListener("click", armEnemyMark);
 $("help-mark-btn").addEventListener("click", markHelp);
 $("locate-btn").addEventListener("click", () => {
+  selectUniqueButton("locate-btn");
   if (state.currentLocation)
     state.map.flyTo({
       center: [state.currentLocation.lng, state.currentLocation.lat],
