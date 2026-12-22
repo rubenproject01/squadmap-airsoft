@@ -1450,16 +1450,23 @@ function updateOffscreenIndicators() {
     // Solo posición propia y órdenes que este jugador puede ver.
     if (!isOwnPosition && !isSquadOrder) continue;
 
-    const position = marker.getLngLat();
-    const point = state.map.project(position);
+const position = marker.getLngLat();
+const point = state.map.project(position);
 
-    const inside =
-      point.x >= margin &&
-      point.x <= width - margin &&
-      point.y >= margin &&
-      point.y <= height - margin;
+const originalElement = marker.getElement();
+const markerRect = originalElement.getBoundingClientRect();
+const mapRect = container.getBoundingClientRect();
 
-    if (inside) continue;
+// Comprobar si el icono grande todavía es visible.
+const largeMarkerVisible =
+  markerRect.right > mapRect.left &&
+  markerRect.left < mapRect.right &&
+  markerRect.bottom > mapRect.top &&
+  markerRect.top < mapRect.bottom;
+
+if (largeMarkerVisible) continue;
+
+// Si está completamente fuera, mostrar la miniatura.
 
     const dx = point.x - centerX;
     const dy = point.y - centerY;
@@ -1484,8 +1491,6 @@ function updateOffscreenIndicators() {
     const side = tx < ty
       ? (dx < 0 ? "left" : "right")
       : (dy < 0 ? "top" : "bottom");
-
-    const originalElement = marker.getElement();
 
     candidates.push({
       id,
