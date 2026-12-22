@@ -401,35 +401,26 @@ body {
   font-weight: 900;
   text-shadow: 0 1px 2px black;
 }
-
-/* SOS: siempre destacado y parpadeante */
+/* SOS: parpadeo sin modificar la posición del marcador */
 .team-mark-marker {
-  position: relative;
-  z-index: 10000;
   animation: sosBlink 0.9s ease-in-out infinite;
-  transform-origin: center center;
-  box-shadow:
-    0 0 5px #fff,
-    0 0 12px #ff0000,
-    0 2px 9px #0009;
+  filter:
+    drop-shadow(0 0 5px #fff)
+    drop-shadow(0 0 8px #ff0000);
 }
 
 @keyframes sosBlink {
   0%, 100% {
     opacity: 1;
-    transform: scale(1);
-    box-shadow:
-      0 0 5px #fff,
-      0 0 12px #ff0000,
-      0 2px 9px #0009;
+    filter:
+      drop-shadow(0 0 5px #fff)
+      drop-shadow(0 0 8px #ff0000);
   }
 
   50% {
-    opacity: 0.65;
-    transform: scale(1.12);
-    box-shadow:
-      0 0 9px #fff,
-      0 0 20px #ff0000,
-      0 2px 9px #0009;
+    opacity: 0.4;
+    filter:
+      drop-shadow(0 0 9px #fff)
+      drop-shadow(0 0 16px #ff0000);
   }
 }
