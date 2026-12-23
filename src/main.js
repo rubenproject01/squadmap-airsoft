@@ -2757,6 +2757,73 @@ async function adminLogin() {
     $("admin-login-error").textContent = e.message;
   }
 }
+
+async function loadAdminGames(preferredGame = undefined) {
+  const select = $("admin-game-code");
+  const status = $("admin-game-list-status");
+
+  if (!select) return;
+
+  const previous = preferredGame === undefined
+    ? select.value
+    : preferredGame;
+
+  select.disabled = true;
+  status.textContent = "Cargando partidas...";
+
+  try {
+    // Lectura puntual: no mantiene una suscripción permanente.
+    const snapshot = await get(dbRef("games"));
+    const games = snapshot.val() || {};
+
+    const available = Object.entries(games)
+      .filter(([, item]) =>
+        item?.info && item.info.status !== "closed"
+      )
+      .sort((a, b) =>
+        Number(b[1].info.createdAt || 0) -
+        Number(a[1].info.createdAt || 0)
+      );
+
+    select.innerHTML = `
+      <option value="">Selecciona una partida...</option>
+      ${available.map(([id, item]) => {
+        const gameCode = item.info.code || id;
+        const gameStatus = item.info.status === "active"
+          ? "En curso"
+          : item.info.status === "waiting"
+            ? "En espera"
+            : item.info.status || "Sin estado";
+
+        return `
+          <option value="${esc(id)}">
+            ${esc(gameCode)} · ${esc(gameStatus)}
+          </option>
+        `;
+      }).join("")}
+    `;
+
+    if (available.some(([id]) => id === previous)) {
+      select.value = previous;
+    }
+
+    select.disabled = available.length === 0;
+
+    status.textContent = available.length
+      ? `${available.length} partidas disponibles.`
+      : "No hay partidas sin finalizar.";
+
+  } catch (error) {
+    console.error("Error cargando partidas:", error);
+    select.innerHTML = `
+      <option value="">Error al cargar las partidas</option>
+    `;
+    status.textContent = error.message;
+  } finally {
+    select.disabled = !select.options.length ||
+      select.options.length === 1 && !select.value;
+  }
+}
 function loadAdmin() {
   unsub(state.adminUnsubs);
   state.adminUnsubs.push(
@@ -2766,6 +2833,7 @@ function loadAdmin() {
       (e) => ($("requests-list").textContent = e.message),
     ),
   );
+  loadAdminGames();
 }
 function renderRequests(items) {
   const entries = Object.entries(items).filter(
@@ -2863,8 +2931,8 @@ async function createGame() {
       createdBy: state.uid,
     });
     $("create-game-status").textContent = `Sala ${g} creada.`;
-    $("admin-game-code").value = g;
-    await watchAdminGame();
+await loadAdminGames(g);
+await watchAdminGame();
   } catch (e) {
     $("create-game-status").textContent = e.message;
   }
@@ -3057,7 +3125,8 @@ async function closeAdminGame() {
 
     toast("Partida finalizada. Todos los jugadores liberados.");
 
-    await watchAdminGame();
+    await loadAdminGames("");
+await watchAdminGame();
 
   } catch (e) {
     console.error("Error finalizando partida:", e);
@@ -3158,6 +3227,10 @@ $("admin-password").addEventListener("keydown", (e) => {
 $("admin-logout-btn").addEventListener("click", logout);
 $("create-game-btn").addEventListener("click", createGame);
 $("admin-watch-btn").addEventListener("click", watchAdminGame);
+$("admin-refresh-games-btn").addEventListener(
+  "click",
+  () => loadAdminGames()
+);
 $("admin-join-red-btn").addEventListener("click", () => chooseAdminTeam("red"));
 $("admin-join-blue-btn").addEventListener("click", () => chooseAdminTeam("blue"));
 $("admin-enter-lobby-btn").addEventListener("click", enterAdminLobby);
