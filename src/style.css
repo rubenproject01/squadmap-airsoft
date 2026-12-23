@@ -477,3 +477,85 @@ body {
   display: block;
   line-height: 1;
 }
+
+/* Planificación táctica */
+#planning-map {
+  width: 100%;
+  height: min(45vh, 430px);
+  min-height: 300px;
+  margin-top: 12px;
+  border: 1px solid #ffffff25;
+  border-radius: 13px;
+  overflow: hidden;
+  background: #26382e;
+}
+
+.plan-squad-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.plan-squad-tab {
+  color: white;
+  background: #29372e;
+  border: 2px solid transparent;
+  padding: 10px 5px;
+  font-size: 13px;
+}
+
+.plan-squad-tab[data-plan-squad="alfa"] {
+  border-color: #4f9d69;
+}
+
+.plan-squad-tab[data-plan-squad="beta"] {
+  border-color: #c7a747;
+}
+
+.plan-squad-tab[data-plan-squad="charlie"] {
+  border-color: #8b6bb1;
+}
+
+.plan-squad-tab.active {
+  background: #405447;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.plan-squad-tab:disabled {
+  opacity: 0.65;
+}
+
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.plan-actions button {
+  flex: 1 1 42%;
+  min-width: 120px;
+  margin: 0;
+}
+
+.plan-readonly {
+  margin-top: 12px;
+  padding: 12px;
+  background: #1b2a21;
+  border: 1px solid #ffffff20;
+  border-radius: 10px;
+  color: #b9c9bd;
+  font-size: 13px;
+}
+
+@media(max-width:520px) {
+  #planning-map {
+    height: 42vh;
+    min-height: 280px;
+  }
+
+  .plan-actions button {
+    font-size: 12px;
+  }
+}
