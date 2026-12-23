@@ -101,6 +101,17 @@ deviceOrientationStarted: false,
   adminUnsubs: [],
   adminGameUnsubs: [],
   lobbyUnsubs: [],
+  planningMap: null,
+planUnsub: null,
+captainPlans: {},
+selectedPlanSquad: "alfa",
+planDrafts: {
+  alfa: [],
+  beta: [],
+  charlie: []
+},
+planEditing: false,
+planDirty: false,
   lobby: {},
   captains: {},
   squads: {},
@@ -578,6 +589,7 @@ function enterLobby() {
   state.started = false;
   $("lobby-title").textContent = `Partida ${state.game}`;
   showOnly("lobby-panel");
+  makePlanningMap();
   const g = state.game;
   state.lobbyUnsubs.push(
     onValue(
@@ -590,10 +602,11 @@ function enterLobby() {
           toast("Ya no perteneces a esta partida.");
           return;
         }
-        if (me && me.team !== state.team) {
-          state.team = me.team;
-          subscribeSquads();
-        }
+if (me && me.team !== state.team) {
+  state.team = me.team;
+  subscribeSquads();
+  subscribeCaptainPlans();
+}
         renderLobby();
       },
       (e) => {
@@ -650,6 +663,7 @@ function enterLobby() {
     ),
   );
   subscribeSquads();
+  subscribeCaptainPlans();
 }
 let squadUnsub = null;
 function subscribeSquads() {
@@ -739,6 +753,8 @@ ${["alfa", "beta", "charlie"].map((x) =>
         }),
       );
   }
+
+  renderCaptainPlanEditor();
 }
 async function startGame() {
   if (!state.game || !state.uid) return;
@@ -751,11 +767,19 @@ async function startGame() {
 
   // Consultar primero el registro existente para no reactivar a un jugador
   // que ya ha confirmado su muerte y ha recargado la página.
-  const [infoSnap, captainsSnap, squadsSnap] = await Promise.all([
+const [infoSnap, captainsSnap, squadsSnap, plansSnap] =
+  await Promise.all([
     get(dbRef(`games/${state.game}/info`)),
     get(dbRef(`games/${state.game}/captains`)),
     get(dbRef(`games/${state.game}/squads/${state.team}`)),
+    state.team
+      ? get(dbRef(`games/${state.game}/captainPlans/${state.team}`))
+      : Promise.resolve(null),
   ]);
+
+state.captainPlans = plansSnap
+  ? plansSnap.val() || {}
+  : {};
   state.captains = captainsSnap.val() || {};
   state.squads = squadsSnap.val() || {};
   state.gameStartedAt = Number(infoSnap.val()?.startedAt) || Date.now();
@@ -766,6 +790,13 @@ async function startGame() {
   const ownSnap = await get(ownRef);
   state.dead = ownSnap.exists() && ownSnap.val()?.dead === true;
   state.started = true;
+  if (state.planUnsub) {
+  state.planUnsub();
+  state.planUnsub = null;
+}
+
+destroyPlanningMap();
+updateGameCaptainPlanRoute();
 
   showOnly("game-panel");
   applySquadTheme();
@@ -1396,6 +1427,613 @@ function armEnemyMark() {
 
   toast("Modo Enemigo activado: selecciona el punto en el mapa.");
 }
+
+
+const PLAN_SQUADS = ["alfa", "beta", "charlie"];
+
+function getCaptainPlanPoints(plan) {
+  const raw = Array.isArray(plan?.points)
+    ? plan.points
+    : Object.values(plan?.points || {});
+
+  return raw
+    .filter(p =>
+      p &&
+      p.lat != null &&
+      p.lng != null &&
+      Number.isFinite(Number(p.lat)) &&
+      Number.isFinite(Number(p.lng))
+    )
+    .map(p => ({
+      lat: Number(p.lat),
+      lng: Number(p.lng)
+    }))
+    .slice(0, 30);
+}
+
+function buildCaptainPlanFeatures(plans, squads, draftOverride = null) {
+  const features = [];
+
+  for (const squad of squads) {
+    const points =
+      draftOverride?.squad === squad
+        ? draftOverride.points
+        : getCaptainPlanPoints(plans?.[squad]);
+
+    const coordinates = points.map(p => [p.lng, p.lat]);
+
+    if (coordinates.length >= 2) {
+      features.push({
+        type: "Feature",
+        properties: { squad },
+        geometry: {
+          type: "LineString",
+          coordinates
+        }
+      });
+    }
+
+    points.forEach((p, index) => {
+      features.push({
+        type: "Feature",
+        properties: {
+          squad,
+          pointIndex: index
+        },
+        geometry: {
+          type: "Point",
+          coordinates: [p.lng, p.lat]
+        }
+      });
+    });
+  }
+
+  return {
+    type: "FeatureCollection",
+    features
+  };
+}
+
+function addCaptainPlanLayers(map, prefix) {
+  const sourceId = `${prefix}-source`;
+  const arrowId = `${prefix}-arrow`;
+
+  if (map.getSource(sourceId)) return;
+
+  // Flecha SVG dibujada en un canvas para no depender
+  // de una fuente de símbolos externa.
+  if (!map.hasImage(arrowId)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 32;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(16, 2);
+    ctx.lineTo(29, 28);
+    ctx.lineTo(16, 21);
+    ctx.lineTo(3, 28);
+    ctx.closePath();
+    ctx.fill();
+
+    map.addImage(
+      arrowId,
+      ctx.getImageData(0, 0, 32, 32),
+      { pixelRatio: 2, sdf: true }
+    );
+  }
+
+  const squadColor = [
+    "match",
+    ["get", "squad"],
+    "alfa", SQUAD_COLORS.alfa,
+    "beta", SQUAD_COLORS.beta,
+    "charlie", SQUAD_COLORS.charlie,
+    "#ffffff"
+  ];
+
+  map.addSource(sourceId, {
+    type: "geojson",
+    data: {
+      type: "FeatureCollection",
+      features: []
+    }
+  });
+
+  // Línea del recorrido.
+  map.addLayer({
+    id: `${prefix}-lines`,
+    type: "line",
+    source: sourceId,
+    filter: ["==", ["geometry-type"], "LineString"],
+    layout: {
+      "line-cap": "round",
+      "line-join": "round"
+    },
+    paint: {
+      "line-color": squadColor,
+      "line-width": 4,
+      "line-opacity": 0.92
+    }
+  });
+
+  // Flechas que siguen el sentido de los puntos dibujados.
+  map.addLayer({
+    id: `${prefix}-arrows`,
+    type: "symbol",
+    source: sourceId,
+    filter: ["==", ["geometry-type"], "LineString"],
+    layout: {
+      "symbol-placement": "line",
+      "symbol-spacing": 75,
+      "icon-image": arrowId,
+      "icon-size": 0.58,
+      "icon-rotation-alignment": "map",
+      "icon-keep-upright": false,
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true
+    },
+    paint: {
+      "icon-color": squadColor
+    }
+  });
+
+  // Puntos intermedios, inicio y final.
+  map.addLayer({
+    id: `${prefix}-points`,
+    type: "circle",
+    source: sourceId,
+    filter: ["==", ["geometry-type"], "Point"],
+    paint: {
+      "circle-radius": 4,
+      "circle-color": squadColor,
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 1.5
+    }
+  });
+}
+
+function updatePlanningMapRoutes() {
+  const source = state.planningMap?.getSource("lobby-plan-source");
+  if (!source) return;
+
+  source.setData(
+    buildCaptainPlanFeatures(
+      state.captainPlans,
+      PLAN_SQUADS,
+      state.planEditing
+        ? {
+            squad: state.selectedPlanSquad,
+            points: state.planDrafts[state.selectedPlanSquad]
+          }
+        : null
+    )
+  );
+}
+
+function updateGameCaptainPlanRoute() {
+  const source = state.map?.getSource("game-plan-source");
+  if (!source || !state.team || !state.uid) return;
+
+  // Durante la partida, cada jugador ve únicamente su escuadrón.
+  const ownSquad = squadFor(state.uid);
+
+  source.setData(
+    buildCaptainPlanFeatures(state.captainPlans, [ownSquad])
+  );
+}
+
+function destroyPlanningMap() {
+  if (state.planningMap) {
+    state.planningMap.remove();
+    state.planningMap = null;
+  }
+
+  state.planEditing = false;
+  state.planDirty = false;
+}
+
+
+function makePlanningMap() {
+  if (!state.team) return;
+
+  if (state.planningMap) {
+    setTimeout(() => state.planningMap?.resize(), 120);
+    return;
+  }
+
+  const map = new maplibregl.Map({
+    container: "planning-map",
+    center: FIELD.center,
+    zoom: 16,
+    minZoom: 10,
+    maxZoom: 19,
+    attributionControl: true,
+    style: {
+      version: 8,
+      sources: {
+        osm: {
+          type: "raster",
+          tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+          tileSize: 256,
+          attribution: "© OpenStreetMap"
+        }
+      },
+      layers: [
+        { id: "osm", type: "raster", source: "osm" }
+      ]
+    }
+  });
+
+  state.planningMap = map;
+
+  map.on("load", () => {
+    map.addSource("planning-field-outline", {
+      type: "geojson",
+      data: {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [[...FIELD.polygon, FIELD.polygon[0]]
+          ]
+        }
+      }
+    });
+
+    map.addLayer({
+      id: "planning-field-fill",
+      type: "fill",
+      source: "planning-field-outline",
+      paint: {
+        "fill-color": "#e6b84a",
+        "fill-opacity": 0.12
+      }
+    });
+
+    map.addLayer({
+      id: "planning-field-line",
+      type: "line",
+      source: "planning-field-outline",
+      paint: {
+        "line-color": "#e6b84a",
+        "line-width": 3,
+        "line-dasharray": [2, 1]
+      }
+    });
+
+    map.addSource("planning-entrances", {
+      type: "geojson",
+      data: "./Fields/Entradas.geojson"
+    });
+
+    map.addLayer({
+      id: "planning-entrances-fill",
+      type: "fill",
+      source: "planning-entrances",
+      paint: {
+        "fill-color": "#32c878",
+        "fill-opacity": 0.65
+      }
+    });
+
+    map.addLayer({
+      id: "planning-entrances-line",
+      type: "line",
+      source: "planning-entrances",
+      paint: {
+        "line-color": "#b9ffd3",
+        "line-width": 2
+      }
+    });
+
+    map.addSource("planning-buildings", {
+      type: "geojson",
+      data: "./Fields/Construccion.geojson"
+    });
+
+    map.addLayer({
+      id: "planning-buildings-fill",
+      type: "fill",
+      source: "planning-buildings",
+      paint: {
+        "fill-color": "#b9a58a",
+        "fill-opacity": 0.45
+      }
+    });
+
+    map.addLayer({
+      id: "planning-buildings-line",
+      type: "line",
+      source: "planning-buildings",
+      paint: {
+        "line-color": "#f0d6a5",
+        "line-width": 2
+      }
+    });
+
+    addCaptainPlanLayers(map, "lobby-plan");
+    updatePlanningMapRoutes();
+  });
+
+  map.on("click", (event) => {
+    const isCaptain =
+      state.captains?.[state.team] === state.uid;
+
+    if (!isCaptain || !state.planEditing || state.started) return;
+
+    const squad = state.selectedPlanSquad;
+    const points = state.planDrafts[squad] || [];
+
+    if (points.length >= 30) {
+      toast("El recorrido admite un máximo de 30 puntos.");
+      return;
+    }
+
+    points.push({
+      lat: event.lngLat.lat,
+      lng: event.lngLat.lng
+    });
+
+    state.planDrafts[squad] = points;
+    state.planDirty = true;
+
+    updatePlanningMapRoutes();
+    renderCaptainPlanEditor();
+  });
+
+  setTimeout(() => state.planningMap?.resize(), 150);
+}
+
+function subscribeCaptainPlans() {
+  if (state.planUnsub) {
+    state.planUnsub();
+    state.planUnsub = null;
+  }
+
+  state.captainPlans = {};
+
+  if (!state.game || !state.team) return;
+
+  state.planUnsub = onValue(
+    dbRef(`games/${state.game}/captainPlans/${state.team}`),
+    (snap) => {
+      state.captainPlans = snap.val() || {};
+
+      if (!state.planEditing) {
+        for (const squad of PLAN_SQUADS) {
+          state.planDrafts[squad] =
+            getCaptainPlanPoints(state.captainPlans[squad]);
+        }
+      }
+
+      updatePlanningMapRoutes();
+      renderCaptainPlanEditor();
+    },
+    (error) => {
+      $("captain-plan-status").textContent =
+        `Error cargando los planes: ${error.message}`;
+    }
+  );
+}
+
+
+
+function renderCaptainPlanEditor() {
+  const section = $("captain-plan-section");
+  const controls = $("captain-plan-controls");
+  const status = $("captain-plan-status");
+
+  if (!state.team) {
+    section.classList.add("hidden");
+    return;
+  }
+
+  section.classList.remove("hidden");
+
+  const isCaptain =
+    state.captains?.[state.team] === state.uid;
+
+  const squad = state.selectedPlanSquad;
+  const points = state.planDrafts[squad] || [];
+
+  if (!isCaptain) {
+    controls.innerHTML = `
+      <div class="plan-readonly">
+        Puedes consultar los tres planes de tu equipo.
+        Cuando comience la partida, solo verás el recorrido
+        de tu escuadrón.
+      </div>
+    `;
+
+    status.textContent = "Planes compartidos por el capitán.";
+    return;
+  }
+
+  const tabs = PLAN_SQUADS.map(s => `
+    <button
+      type="button"
+      class="plan-squad-tab ${s === squad ? "active" : ""}"
+      data-plan-squad="${s}"
+      ${state.planEditing ? "disabled" : ""}
+    >
+      ${s[0].toUpperCase() + s.slice(1)}
+    </button>
+  `).join("");
+
+  const actions = state.planEditing
+    ? `
+      <div class="plan-actions">
+        <button type="button" class="quiet"
+          data-plan-action="undo">
+          Deshacer punto
+        </button>
+
+        <button type="button" class="danger"
+          data-plan-action="clear">
+          Borrar recorrido
+        </button>
+
+        <button type="button" class="primary"
+          data-plan-action="save"
+          ${state.planDirty ? "" : "disabled"}>
+          Guardar plan
+        </button>
+
+        <button type="button" class="quiet"
+          data-plan-action="cancel">
+          Cancelar
+        </button>
+      </div>
+    `
+    : `
+      <div class="plan-actions">
+        <button type="button" class="primary"
+          data-plan-action="edit">
+          Editar recorrido ${squad.toUpperCase()}
+        </button>
+      </div>
+    `;
+
+  controls.innerHTML = `
+    <div class="plan-squad-tabs">${tabs}</div>
+
+    <p class="muted">
+      ${state.planEditing
+        ? "Pulsa sobre el mapa para añadir puntos al recorrido."
+        : "Selecciona un escuadrón para consultar o editar su recorrido."}
+    </p>
+
+    ${actions}
+  `;
+
+  controls.querySelectorAll("[data-plan-squad]")
+    .forEach(button => {
+      button.addEventListener("click", () => {
+        if (state.planEditing) return;
+
+        state.selectedPlanSquad = button.dataset.planSquad;
+
+        renderCaptainPlanEditor();
+        updatePlanningMapRoutes();
+      });
+    });
+
+  controls.querySelectorAll("[data-plan-action]")
+    .forEach(button => {
+      button.addEventListener("click", async () => {
+        const action = button.dataset.planAction;
+        const selected = state.selectedPlanSquad;
+
+        if (action === "edit") {
+          state.planDrafts[selected] =
+            getCaptainPlanPoints(state.captainPlans[selected]);
+
+          state.planEditing = true;
+          state.planDirty = false;
+        }
+
+        if (action === "undo") {
+          if (!points.length) return;
+          points.pop();
+          state.planDirty = true;
+        }
+
+        if (action === "clear") {
+          state.planDrafts[selected] = [];
+          state.planDirty = true;
+        }
+
+        if (action === "cancel") {
+          state.planDrafts[selected] =
+            getCaptainPlanPoints(state.captainPlans[selected]);
+
+          state.planEditing = false;
+          state.planDirty = false;
+        }
+
+        if (action === "save") {
+          await saveCaptainPlan();
+          return;
+        }
+
+        state.planningMap.getCanvas().style.cursor =
+          state.planEditing ? "crosshair" : "";
+
+        updatePlanningMapRoutes();
+        renderCaptainPlanEditor();
+      });
+    });
+
+  const savedPoints =
+    getCaptainPlanPoints(state.captainPlans[squad]);
+
+  status.textContent = state.planEditing
+    ? `Puntos del recorrido: ${points.length}/30.`
+    : `${squad.toUpperCase()}: ${savedPoints.length} puntos guardados.`;
+}
+
+async function saveCaptainPlan() {
+  if (
+    !state.game ||
+    !state.team ||
+    state.started ||
+    state.captains?.[state.team] !== state.uid
+  ) {
+    toast("Solo el capitán puede guardar planes durante la preparación.");
+    return;
+  }
+
+  const squad = state.selectedPlanSquad;
+  const points = state.planDrafts[squad] || [];
+
+  if (points.length === 1) {
+    toast("Un recorrido necesita al menos dos puntos.");
+    return;
+  }
+
+  try {
+    const planRef = dbRef(
+      `games/${state.game}/captainPlans/${state.team}/${squad}`
+    );
+
+    if (points.length === 0) {
+      await remove(planRef);
+      delete state.captainPlans[squad];
+    } else {
+      const plan = {
+        points: points.map(p => ({
+          lat: p.lat,
+          lng: p.lng
+        })),
+        updatedAt: Date.now(),
+        updatedBy: state.uid
+      };
+
+      await set(planRef, plan);
+      state.captainPlans[squad] = plan;
+    }
+
+    state.planEditing = false;
+    state.planDirty = false;
+
+    state.planDrafts[squad] =
+      getCaptainPlanPoints(state.captainPlans[squad]);
+
+    state.planningMap.getCanvas().style.cursor = "";
+
+    updatePlanningMapRoutes();
+    renderCaptainPlanEditor();
+
+    toast(`Plan ${squad.toUpperCase()} guardado.`);
+  } catch (error) {
+    console.error("Error guardando plan:", error);
+    toast(`No se pudo guardar el plan: ${error.message}`);
+  }
+}
+
 function makeMap() {
   state.map = new maplibregl.Map({
     container: "map",
@@ -1495,10 +2133,12 @@ state.map.on("resize", updateOffscreenIndicators);
         "fill-opacity": 0.45,
       },
     });
-
+addCaptainPlanLayers(state.map, "game-plan");
+updateGameCaptainPlanRoute();
     // Contorno de las construcciones
     state.map.addLayer({
       id: "construccion-line",
+      
       type: "line",
       source: "construccion",
       paint: {
@@ -2003,7 +2643,15 @@ async function leaveGame(silent = false) {
   }
 
   unsub(state.lobbyUnsubs);
-  unsub(state.gameUnsubs);
+unsub(state.gameUnsubs);
+
+if (state.planUnsub) {
+  state.planUnsub();
+  state.planUnsub = null;
+}
+
+destroyPlanningMap();
+state.captainPlans = {};
   if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
   if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
   state.startCountdownInterval = null;
@@ -2577,6 +3225,13 @@ async function restoreCurrentGame() {
   } else if (status === "active") {
 
     state.started = true;
+    if (state.planUnsub) {
+  state.planUnsub();
+  state.planUnsub = null;
+}
+
+destroyPlanningMap();
+updateGameCaptainPlanRoute();
 
     await startGame();
 
