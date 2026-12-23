@@ -93,6 +93,9 @@ markers: new Map(),
 markerExpiries: new Map(),
 offscreenLayer: null,
 offscreenIndicators: new Map(),
+  deviceHeading: null,
+deviceOrientationHandler: null,
+deviceOrientationStarted: false,
   
   gameUnsubs: [],
   adminUnsubs: [],
@@ -1239,6 +1242,150 @@ async function markHelp() {
     state.currentLocation.lat
   ]);
 }
+
+
+function normalizeHeading(angle) {
+  return ((angle % 360) + 360) % 360;
+}
+
+function updateOwnHeadingMarker() {
+  const marker = state.uid
+    ? state.markers.get(`player-${state.uid}`)
+    : null;
+
+  const element = marker?.getElement();
+  const cone = element?.querySelector(".own-player-cone");
+
+  if (!cone) return;
+
+  if (!Number.isFinite(state.deviceHeading)) {
+    cone.style.display = "none";
+    return;
+  }
+
+  // Compensar la rotación del mapa.
+  const mapBearing = state.map?.getBearing() || 0;
+  const relativeHeading = normalizeHeading(
+    state.deviceHeading - mapBearing
+  );
+
+  cone.style.setProperty(
+    "--player-heading",
+    `${relativeHeading}deg`
+  );
+
+  cone.style.display = "block";
+}
+
+function handleDeviceOrientation(event) {
+  let heading = null;
+
+  // Safari de iPhone: brújula magnética.
+  if (
+    Number.isFinite(event.webkitCompassHeading) &&
+    event.webkitCompassHeading >= 0
+  ) {
+    heading = event.webkitCompassHeading;
+  }
+
+  // Android y navegadores compatibles: orientación absoluta.
+  else if (
+    event.type === "deviceorientationabsolute" ||
+    event.absolute === true
+  ) {
+    if (Number.isFinite(event.alpha)) {
+      heading = 360 - event.alpha;
+    }
+  }
+
+  // No utilizar orientación relativa: no indica el norte real.
+  if (heading === null) return;
+
+  heading = normalizeHeading(heading);
+
+  // Suavizar los movimientos de la brújula.
+  if (Number.isFinite(state.deviceHeading)) {
+    const difference =
+      ((heading - state.deviceHeading + 540) % 360) - 180;
+
+    heading = normalizeHeading(
+      state.deviceHeading + difference * 0.20
+    );
+  }
+
+  state.deviceHeading = heading;
+  updateOwnHeadingMarker();
+}
+
+async function startDeviceOrientation() {
+  if (state.deviceOrientationStarted) return;
+
+  if (!window.DeviceOrientationEvent) {
+    toast("Este dispositivo no dispone de orientación compatible.");
+    return;
+  }
+
+  try {
+    // iPhone: solicitar autorización mediante el toque del jugador.
+    if (
+      typeof DeviceOrientationEvent.requestPermission === "function"
+    ) {
+      const permission =
+        await DeviceOrientationEvent.requestPermission(true);
+
+      if (permission !== "granted") {
+        toast("No se ha autorizado el acceso a la brújula.");
+        return;
+      }
+    }
+
+    state.deviceOrientationHandler = handleDeviceOrientation;
+
+    window.addEventListener(
+      "deviceorientation",
+      state.deviceOrientationHandler,
+      true
+    );
+
+    window.addEventListener(
+      "deviceorientationabsolute",
+      state.deviceOrientationHandler,
+      true
+    );
+
+    state.deviceOrientationStarted = true;
+
+    toast("Orientación del teléfono activada.");
+
+  } catch (error) {
+    console.error("Error activando la brújula:", error);
+    toast("No se pudo activar la orientación del teléfono.");
+  }
+}
+
+function stopDeviceOrientation() {
+  if (state.deviceOrientationHandler) {
+    window.removeEventListener(
+      "deviceorientation",
+      state.deviceOrientationHandler,
+      true
+    );
+
+    window.removeEventListener(
+      "deviceorientationabsolute",
+      state.deviceOrientationHandler,
+      true
+    );
+  }
+
+  state.deviceOrientationHandler = null;
+  state.deviceOrientationStarted = false;
+  state.deviceHeading = null;
+
+  updateOwnHeadingMarker();
+}
+
+
 function armEnemyMark() {
   if (!state.game || !state.started) return;
 
@@ -1264,7 +1411,7 @@ function makeMap() {
           type: "raster",
           tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
           tileSize: 256,
-          attribution: "© OpenStreetMap contributors",
+          attribution: "© OpenStreetMap",
         },
       },
       layers: [{ id: "osm", type: "raster", source: "osm" }],
@@ -1274,6 +1421,7 @@ function makeMap() {
 
   state.map.on("move", updateOffscreenIndicators);
 state.map.on("resize", updateOffscreenIndicators);
+  state.map.on("rotate", updateOwnHeadingMarker);
   state.map.on("load", () => {
     state.map.addSource("field-outline", {
       type: "geojson",
@@ -1429,7 +1577,12 @@ if (p.kind === "order") {
   el.innerHTML = squadBadgeSvg(p.squad);
 }
     if (p.kind === "grave") el.textContent = "🪦";
-    if (isOwnPlayer) el.textContent = "★";
+    if (isOwnPlayer) {
+  el.innerHTML = `
+    <span class="own-player-cone"></span>
+    <span class="own-player-symbol">★</span>
+  `;
+}
 m = new maplibregl.Marker({ element: el })
   .setLngLat([p.lng, p.lat])
   .addTo(state.map);
@@ -1449,9 +1602,15 @@ m.getElement().style.zIndex = p.kind === "help" ? "10000" : "";
     : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
       const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
       el.classList.toggle("own-player-marker", isOwnPlayer);
-      if (isOwnPlayer) {
-        el.textContent = "★";
-        el.title = `Tu posición · ${p.name || "Tú"}`;
+if (isOwnPlayer) {
+  if (!el.querySelector(".own-player-cone")) {
+    el.innerHTML = `
+      <span class="own-player-cone"></span>
+      <span class="own-player-symbol">★</span>
+    `;
+  }
+
+  el.title = `Tu posición · ${p.name || "Tú"}`;
 } else if (p.kind === "order") {
   el.innerHTML = squadBadgeSvg(p.squad);
   el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
@@ -1469,6 +1628,7 @@ m.getElement().style.zIndex = p.kind === "help" ? "10000" : "";
   }
 
 updateOffscreenIndicators();
+  updateOwnHeadingMarker();
 }
 
 
@@ -1663,6 +1823,7 @@ function removeMarker(id) {
   }
   state.markerExpiries?.delete(id);
   updateOffscreenIndicators();
+  updateOwnHeadingMarker();
 }
 
 function formatMatchDuration(ms) {
@@ -2341,7 +2502,7 @@ $("help-mark-btn").addEventListener("click", markHelp);
 $("locate-btn").addEventListener("click", () => {
   state.placingEnemy = false;
   state.placingOrder = false;
-
+  startDeviceOrientation();
   selectUniqueButton("locate-btn");
 
   if (state.currentLocation) {
