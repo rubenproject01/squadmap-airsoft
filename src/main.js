@@ -1256,6 +1256,7 @@ function makeMap() {
     zoom: 16,
     minZoom: 10,
     maxZoom: 19,
+    attributionControl: { compact: false },
     style: {
       version: 8,
       sources: {
