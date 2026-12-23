@@ -1113,9 +1113,15 @@ function startGps() {
     async (pos) => {
       if (!state.game || !state.started) return;
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-      state.currentLocation = { lat, lng };
+      state.currentLocation = {
+  lat,
+  lng,
+  accuracy,
+  timestamp: pos.timestamp
+};
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
-      $("last-position").textContent = new Date().toLocaleTimeString();
+      $("last-position").textContent =
+  new Date(pos.timestamp || Date.now()).toLocaleTimeString();
       const mySquad = squadFor(state.uid);
       applySquadTheme();
       addOrUpdateMarker(`player-${state.uid}`, {
@@ -1556,21 +1562,31 @@ function renderTeamPlayerMarkers() {
     ? state.currentLocation.lng
     : p?.lng;
 
-  if (Number.isFinite(lat) && Number.isFinite(lng)) {
-    const id = `player-${uid}`;
-    seen.add(id);
+const isOwnPlayer = uid === state.uid;
+const localPosition = isOwnPlayer ? state.currentLocation : null;
 
-    addOrUpdateMarker(id, {
-      ...p,
-      lat,
-      lng,
-      squad,
-      color,
-      kind: "player"
-    });
+const lat = localPosition?.lat ?? p?.lat;
+const lng = localPosition?.lng ?? p?.lng;
 
-    count++;
-  }
+const isOnline =
+  p?.online === true ||
+  (isOwnPlayer && state.started && !!localPosition);
+
+if (Number.isFinite(lat) && Number.isFinite(lng) && isOnline) {
+  const id = `player-${uid}`;
+  seen.add(id);
+
+  addOrUpdateMarker(id, {
+    ...p,
+    lat,
+    lng,
+    squad,
+    color,
+    kind: "player"
+  });
+
+  count++;
+}
 }
       const id = `player-${uid}`;
       seen.add(id);
