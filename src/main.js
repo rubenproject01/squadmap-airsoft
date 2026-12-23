@@ -1113,15 +1113,9 @@ function startGps() {
     async (pos) => {
       if (!state.game || !state.started) return;
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-      state.currentLocation = {
-  lat,
-  lng,
-  accuracy,
-  timestamp: pos.timestamp
-};
+      state.currentLocation = { lat, lng };
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
-      $("last-position").textContent =
-  new Date(pos.timestamp || Date.now()).toLocaleTimeString();
+      $("last-position").textContent = new Date().toLocaleTimeString();
       const mySquad = squadFor(state.uid);
       applySquadTheme();
       addOrUpdateMarker(`player-${state.uid}`, {
@@ -1149,11 +1143,7 @@ function startGps() {
       $("gps-status").textContent =
         err.code === 1 ? "Permiso denegado" : "GPS no disponible";
     },
-    {
-  enableHighAccuracy: true,
-  maximumAge: 0,
-  timeout: 20000
-}
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
   );
 }
 async function placeTeamMark(kind, coordinates) {
@@ -1531,85 +1521,36 @@ state.map.on("resize", updateOffscreenIndicators);
     state.mapClick = null;
   });
 }
-
 function renderTeamPlayerMarkers() {
   const seen = new Set();
   let count = 0;
-
   applySquadTheme();
-
   for (const [uid, p] of Object.entries(state.teamPlayerData || {})) {
     if (p?.team !== state.team) continue;
-
     const squad = squadFor(uid);
-    const color = uid === state.uid
-      ? SQUAD_DARK_COLORS[squad]
-      : SQUAD_COLORS[squad];
-
-    // Jugadores eliminados.
+    const color = uid === state.uid ? SQUAD_DARK_COLORS[squad] : SQUAD_COLORS[squad];
     if (p?.dead === true) {
       const lat = Number.isFinite(p.deathLat) ? p.deathLat : p.lat;
       const lng = Number.isFinite(p.deathLng) ? p.deathLng : p.lng;
       const id = `grave-${uid}`;
-
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
         seen.add(id);
-        addOrUpdateMarker(id, {
-          lat,
-          lng,
-          team: state.team,
-          squad,
-          color,
-          kind: "grave",
-          name: p.name
-        });
+        addOrUpdateMarker(id, { lat, lng, team: state.team, squad, color, kind: "grave", name: p.name });
       }
-
       removeMarker(`player-${uid}`);
       continue;
     }
-
-    // Para el propio jugador, priorizar siempre el GPS local.
-    const isOwnPlayer = uid === state.uid;
-    const localPosition = isOwnPlayer ? state.currentLocation : null;
-
-    const lat = localPosition?.lat ?? p?.lat;
-    const lng = localPosition?.lng ?? p?.lng;
-
-    const isOnline =
-      p?.online === true ||
-      (isOwnPlayer && state.started && !!localPosition);
-
-    if (Number.isFinite(lat) && Number.isFinite(lng) && isOnline) {
+    if (Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && p.online) {
       const id = `player-${uid}`;
       seen.add(id);
-
-      addOrUpdateMarker(id, {
-        ...p,
-        lat,
-        lng,
-        squad,
-        color,
-        kind: "player"
-      });
-
+      addOrUpdateMarker(id, { ...p, squad, color, kind: "player" });
       count++;
     }
   }
-
-  // Eliminar marcadores de jugadores que ya no están disponibles.
-  for (const id of state.markers.keys()) {
-    if (
-      (id.startsWith("player-") || id.startsWith("grave-")) &&
-      !seen.has(id)
-    ) {
-      removeMarker(id);
-    }
-  }
-
+  for (const id of state.markers.keys())
+    if ((id.startsWith("player-") || id.startsWith("grave-")) && !seen.has(id)) removeMarker(id);
   $("member-count").textContent = String(count);
 }
-
 function addOrUpdateMarker(id, p) {
   if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
   let m = state.markers.get(id);
