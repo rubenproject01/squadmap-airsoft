@@ -779,7 +779,7 @@ async function startGame() {
     subscribeGame();
     if (state.dead) {
       $("gps-status").textContent = "Muerto en esta partida";
-      toast("Sigues eliminado en esta partida. Tus compañeros pueden ver tu tumba.");
+      toast("Sigues eliminado en esta partida.");
       return;
     }
 
@@ -1421,7 +1421,7 @@ function addOrUpdateMarker(id, p) {
   : (p.kind === "enemy" || p.kind === "help")
     ? "#ef4444"
     : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
-    el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Compañero"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.kind === "order" ? `Orden del escuadrón ${String(p.squad || "").toUpperCase()}` : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
+    el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Soldado"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.kind === "order" ? `Orden del escuadrón ${String(p.squad || "").toUpperCase()}` : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
     if (p.kind === "enemy") el.innerHTML = ENEMY_ICON;
     if (p.kind === "help") el.textContent = "SOS";
 if (p.kind === "order") {
@@ -1820,7 +1820,7 @@ async function confirmDeath() {
     $("leave-btn").disabled = true;
     $("enemy-mark-btn").disabled = true;
     $("help-mark-btn").disabled = true;
-    toast("Has quedado eliminado. Tus compañeros ya pueden ver tu tumba.");
+    toast("Has quedado eliminado.");
   } catch (e) {
     toast(`No se pudo confirmar la eliminación: ${e.message}`);
   }
