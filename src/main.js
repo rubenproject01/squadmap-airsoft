@@ -2786,7 +2786,7 @@ async function loadAdminGames(preferredGame = undefined) {
       );
 
     select.innerHTML = `
-      <option value="">Selecciona una partida...</option>
+      <option value="" disabled hidden>Selecciona una partida...</option>
       ${available.map(([id, item]) => {
         const gameCode = item.info.code || id;
         const gameStatus = item.info.status === "active"
