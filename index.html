@@ -241,14 +241,26 @@
           <p id="create-game-status" class="admin-status" role="status"></p>
         </section>
 
-        <section class="admin-section">
-          <h2>Control de partida</h2>
-          <label>Código de partida
-            <input id="admin-game-code" maxlength="32" placeholder="Ej. CAMPO01" />
-          </label>
+<section class="admin-section">
+  <h2>Control de partida</h2>
 
-          <button id="admin-watch-btn" class="secondary full-button" type="button">Ver sala</button>
-          <p id="admin-game-status" class="admin-status" role="status"></p>
+  <label>Seleccionar partida
+    <select id="admin-game-code">
+      <option value="">Cargando partidas...</option>
+    </select>
+  </label>
+
+  <button id="admin-refresh-games-btn" class="quiet full-button" type="button">
+    ↻ Actualizar partidas
+  </button>
+
+  <p id="admin-game-list-status" class="admin-status" role="status"></p>
+
+  <button id="admin-watch-btn" class="secondary full-button" type="button">
+    Ver sala
+  </button>
+
+  <p id="admin-game-status" class="admin-status" role="status"></p>
 
           <div id="admin-lobby" class="lobby-teams"></div>
           <div id="admin-captains"></div>
