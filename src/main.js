@@ -1835,10 +1835,13 @@ function subscribeCaptainPlans() {
 
 
 
+
 function renderCaptainPlanEditor() {
   const section = $("captain-plan-section");
   const controls = $("captain-plan-controls");
   const status = $("captain-plan-status");
+
+  if (!section || !controls || !status) return;
 
   if (!state.team) {
     section.classList.add("hidden");
@@ -1846,12 +1849,10 @@ function renderCaptainPlanEditor() {
   }
 
   section.classList.remove("hidden");
+  status.textContent = "";
 
   const isCaptain =
     state.captains?.[state.team] === state.uid;
-
-  const squad = state.selectedPlanSquad;
-  const points = state.planDrafts[squad] || [];
 
   if (!isCaptain) {
     controls.innerHTML = `
@@ -1861,130 +1862,133 @@ function renderCaptainPlanEditor() {
         de tu escuadrón.
       </div>
     `;
-
-    status.textContent = "Planes compartidos por el capitán.";
     return;
   }
+
+  const squad = PLAN_SQUADS.includes(state.selectedPlanSquad)
+    ? state.selectedPlanSquad
+    : "alfa";
+
+  state.selectedPlanSquad = squad;
+
+  const points = state.planDrafts[squad] || [];
 
   const tabs = PLAN_SQUADS.map(s => `
     <button
       type="button"
       class="plan-squad-tab ${s === squad ? "active" : ""}"
       data-plan-squad="${s}"
-      ${state.planEditing ? "disabled" : ""}
+      aria-pressed="${s === squad ? "true" : "false"}"
     >
       ${s[0].toUpperCase() + s.slice(1)}
     </button>
   `).join("");
 
-  const actions = state.planEditing
-    ? `
-      <div class="plan-actions">
-        <button type="button" class="quiet"
-          data-plan-action="undo">
-          Deshacer punto
-        </button>
+  const actions = state.planEditing ? `
+    <div class="plan-actions">
+      <button type="button" class="quiet"
+        data-plan-action="undo"
+        ${points.length ? "" : "disabled"}>
+        Borrar punto
+      </button>
 
-        <button type="button" class="danger"
-          data-plan-action="clear">
-          Borrar recorrido
-        </button>
+      <button type="button" class="primary"
+        data-plan-action="save"
+        ${state.planDirty ? "" : "disabled"}>
+        Guardar
+      </button>
 
-        <button type="button" class="primary"
-          data-plan-action="save"
-          ${state.planDirty ? "" : "disabled"}>
-          Guardar plan
-        </button>
-
-        <button type="button" class="quiet"
-          data-plan-action="cancel">
-          Cancelar
-        </button>
-      </div>
-    `
-    : `
-      <div class="plan-actions">
-        <button type="button" class="primary"
-          data-plan-action="edit">
-          Editar recorrido ${squad.toUpperCase()}
-        </button>
-      </div>
-    `;
+      <button type="button" class="quiet"
+        data-plan-action="cancel">
+        Cancelar
+      </button>
+    </div>
+  ` : `
+    <p class="muted">
+      Selecciona Alfa, Beta o Charlie para empezar a dibujar su recorrido.
+    </p>
+  `;
 
   controls.innerHTML = `
     <div class="plan-squad-tabs">${tabs}</div>
 
-    <p class="muted">
-      ${state.planEditing
-        ? "Pulsa sobre el mapa para añadir puntos al recorrido."
-        : "Selecciona un escuadrón para consultar o editar su recorrido."}
-    </p>
+    ${state.planEditing ? `
+      <p class="muted">
+        Pulsa sobre el mapa para añadir puntos al recorrido.
+      </p>
+    ` : ""}
 
     ${actions}
   `;
 
-  controls.querySelectorAll("[data-plan-squad]")
-    .forEach(button => {
-      button.addEventListener("click", () => {
-        if (state.planEditing) return;
+  // Selección directa del escuadrón y comienzo de edición.
+  controls.querySelectorAll("[data-plan-squad]").forEach(button => {
+    button.addEventListener("click", () => {
+      const nextSquad = button.dataset.planSquad;
 
-        state.selectedPlanSquad = button.dataset.planSquad;
+      if (!PLAN_SQUADS.includes(nextSquad)) return;
+      if (nextSquad === squad && state.planEditing) return;
 
-        renderCaptainPlanEditor();
-        updatePlanningMapRoutes();
-      });
+      if (state.planDirty && nextSquad !== squad) {
+        const discard = window.confirm(
+          "Tienes cambios sin guardar. ¿Quieres descartarlos y cambiar de escuadrón?"
+        );
+
+        if (!discard) return;
+      }
+
+      state.selectedPlanSquad = nextSquad;
+
+      state.planDrafts[nextSquad] =
+        getCaptainPlanPoints(state.captainPlans[nextSquad]);
+
+      state.planEditing = true;
+      state.planDirty = false;
+
+      if (state.planningMap) {
+        state.planningMap.getCanvas().style.cursor = "crosshair";
+      }
+
+      updatePlanningMapRoutes();
+      renderCaptainPlanEditor();
     });
+  });
 
-  controls.querySelectorAll("[data-plan-action]")
-    .forEach(button => {
-      button.addEventListener("click", async () => {
-        const action = button.dataset.planAction;
-        const selected = state.selectedPlanSquad;
+  // Tres acciones: borrar último punto, guardar y cancelar.
+  controls.querySelectorAll("[data-plan-action]").forEach(button => {
+    button.addEventListener("click", async () => {
+      const action = button.dataset.planAction;
+      const selected = state.selectedPlanSquad;
+      const draft = state.planDrafts[selected] || [];
 
-        if (action === "edit") {
-          state.planDrafts[selected] =
-            getCaptainPlanPoints(state.captainPlans[selected]);
+      if (action === "undo") {
+        if (!draft.length) return;
 
-          state.planEditing = true;
-          state.planDirty = false;
-        }
+        draft.pop();
+        state.planDirty = true;
+      }
 
-        if (action === "undo") {
-          if (!points.length) return;
-          points.pop();
-          state.planDirty = true;
-        }
+      if (action === "cancel") {
+        state.planDrafts[selected] =
+          getCaptainPlanPoints(state.captainPlans[selected]);
 
-        if (action === "clear") {
-          state.planDrafts[selected] = [];
-          state.planDirty = true;
-        }
+        state.planEditing = false;
+        state.planDirty = false;
+      }
 
-        if (action === "cancel") {
-          state.planDrafts[selected] =
-            getCaptainPlanPoints(state.captainPlans[selected]);
+      if (action === "save") {
+        await saveCaptainPlan();
+        return;
+      }
 
-          state.planEditing = false;
-          state.planDirty = false;
-        }
+      if (!state.planEditing && state.planningMap) {
+        state.planningMap.getCanvas().style.cursor = "";
+      }
 
-        if (action === "save") {
-          await saveCaptainPlan();
-          return;
-        }
-
-if (state.planningMap) {
-  state.planningMap.getCanvas().style.cursor =
-    state.planEditing ? "crosshair" : "";
-}
-
-        updatePlanningMapRoutes();
-        renderCaptainPlanEditor();
-     });
+      updatePlanningMapRoutes();
+      renderCaptainPlanEditor();
     });
-
-  // No mostramos el número de puntos guardados.
-  status.textContent = "";
+  });
 }
 
 async function saveCaptainPlan() {
