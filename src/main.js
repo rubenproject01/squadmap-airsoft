@@ -1531,73 +1531,85 @@ state.map.on("resize", updateOffscreenIndicators);
     state.mapClick = null;
   });
 }
+
 function renderTeamPlayerMarkers() {
   const seen = new Set();
   let count = 0;
+
   applySquadTheme();
+
   for (const [uid, p] of Object.entries(state.teamPlayerData || {})) {
     if (p?.team !== state.team) continue;
+
     const squad = squadFor(uid);
-    const color = uid === state.uid ? SQUAD_DARK_COLORS[squad] : SQUAD_COLORS[squad];
+    const color = uid === state.uid
+      ? SQUAD_DARK_COLORS[squad]
+      : SQUAD_COLORS[squad];
+
+    // Jugadores eliminados.
     if (p?.dead === true) {
       const lat = Number.isFinite(p.deathLat) ? p.deathLat : p.lat;
       const lng = Number.isFinite(p.deathLng) ? p.deathLng : p.lng;
       const id = `grave-${uid}`;
+
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
         seen.add(id);
-        addOrUpdateMarker(id, { lat, lng, team: state.team, squad, color, kind: "grave", name: p.name });
+        addOrUpdateMarker(id, {
+          lat,
+          lng,
+          team: state.team,
+          squad,
+          color,
+          kind: "grave",
+          name: p.name
+        });
       }
+
       removeMarker(`player-${uid}`);
       continue;
     }
-    if (p?.online) {
-  const useLocalPosition =
-    uid === state.uid && state.currentLocation;
 
-  const lat = useLocalPosition
-    ? state.currentLocation.lat
-    : p?.lat;
+    // Para el propio jugador, priorizar siempre el GPS local.
+    const isOwnPlayer = uid === state.uid;
+    const localPosition = isOwnPlayer ? state.currentLocation : null;
 
-  const lng = useLocalPosition
-    ? state.currentLocation.lng
-    : p?.lng;
+    const lat = localPosition?.lat ?? p?.lat;
+    const lng = localPosition?.lng ?? p?.lng;
 
-const isOwnPlayer = uid === state.uid;
-const localPosition = isOwnPlayer ? state.currentLocation : null;
+    const isOnline =
+      p?.online === true ||
+      (isOwnPlayer && state.started && !!localPosition);
 
-const lat = localPosition?.lat ?? p?.lat;
-const lng = localPosition?.lng ?? p?.lng;
-
-const isOnline =
-  p?.online === true ||
-  (isOwnPlayer && state.started && !!localPosition);
-
-if (Number.isFinite(lat) && Number.isFinite(lng) && isOnline) {
-  const id = `player-${uid}`;
-  seen.add(id);
-
-  addOrUpdateMarker(id, {
-    ...p,
-    lat,
-    lng,
-    squad,
-    color,
-    kind: "player"
-  });
-
-  count++;
-}
-}
+    if (Number.isFinite(lat) && Number.isFinite(lng) && isOnline) {
       const id = `player-${uid}`;
       seen.add(id);
-      addOrUpdateMarker(id, { ...p, squad, color, kind: "player" });
+
+      addOrUpdateMarker(id, {
+        ...p,
+        lat,
+        lng,
+        squad,
+        color,
+        kind: "player"
+      });
+
       count++;
     }
   }
-  for (const id of state.markers.keys())
-    if ((id.startsWith("player-") || id.startsWith("grave-")) && !seen.has(id)) removeMarker(id);
+
+  // Eliminar marcadores de jugadores que ya no están disponibles.
+  for (const id of state.markers.keys()) {
+    if (
+      (id.startsWith("player-") || id.startsWith("grave-")) &&
+      !seen.has(id)
+    ) {
+      removeMarker(id);
+    }
+  }
+
   $("member-count").textContent = String(count);
 }
+
 function addOrUpdateMarker(id, p) {
   if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
   let m = state.markers.get(id);
