@@ -2781,9 +2781,11 @@ async function loadAdminGames(preferredGame = undefined) {
         Number(a[1].info.createdAt || 0)
       );
 
-    select.innerHTML = `
-      <option value="" disabled hidden>Selecciona una partida...</option>
-      ${available.map(([id, item]) => {
+select.innerHTML = `
+  <option value="" disabled selected hidden>
+    Selecciona una partida...
+  </option>
+  ${available.map(([id, item]) => {
         const gameCode = item.info.code || id;
         const gameStatus = item.info.status === "active"
           ? "En curso"
@@ -2799,9 +2801,13 @@ async function loadAdminGames(preferredGame = undefined) {
       }).join("")}
     `;
 
-    if (available.some(([id]) => id === previous)) {
-      select.value = previous;
-    }
+const previousExists = available.some(([id]) => id === previous);
+
+if (previousExists) {
+  select.value = previous;
+} else {
+  select.value = "";
+}
 
     select.disabled = available.length === 0;
 
