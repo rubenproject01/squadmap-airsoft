@@ -1615,13 +1615,27 @@ function updatePlanningMapRoutes() {
 
 function updateGameCaptainPlanRoute() {
   const source = state.map?.getSource("game-plan-source");
+
   if (!source || !state.team || !state.uid) return;
 
-  // Durante la partida, cada jugador ve únicamente su escuadrón.
+  const isCaptain =
+    state.captains?.[state.team] === state.uid;
+
   const ownSquad = squadFor(state.uid);
 
+  // El capitán ve los tres planes de su equipo.
+  // Los demás jugadores solo ven el suyo.
+  const visibleSquads = isCaptain
+    ? PLAN_SQUADS
+    : ownSquad
+      ? [ownSquad]
+      : [];
+
   source.setData(
-    buildCaptainPlanFeatures(state.captainPlans, [ownSquad])
+    buildCaptainPlanFeatures(
+      state.captainPlans,
+      visibleSquads
+    )
   );
 }
 
