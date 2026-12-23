@@ -1973,8 +1973,10 @@ function renderCaptainPlanEditor() {
           return;
         }
 
-        state.planningMap.getCanvas().style.cursor =
-          state.planEditing ? "crosshair" : "";
+if (state.planningMap) {
+  state.planningMap.getCanvas().style.cursor =
+    state.planEditing ? "crosshair" : "";
+}
 
         updatePlanningMapRoutes();
         renderCaptainPlanEditor();
@@ -2036,7 +2038,9 @@ async function saveCaptainPlan() {
     state.planDrafts[squad] =
       getCaptainPlanPoints(state.captainPlans[squad]);
 
-    state.planningMap.getCanvas().style.cursor = "";
+if (state.planningMap) {
+  state.planningMap.getCanvas().style.cursor = "";
+}
 
     updatePlanningMapRoutes();
     renderCaptainPlanEditor();
