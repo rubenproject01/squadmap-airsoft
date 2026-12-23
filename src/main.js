@@ -1143,7 +1143,11 @@ function startGps() {
       $("gps-status").textContent =
         err.code === 1 ? "Permiso denegado" : "GPS no disponible";
     },
-    { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+    {
+  enableHighAccuracy: true,
+  maximumAge: 0,
+  timeout: 20000
+}
   );
 }
 async function placeTeamMark(kind, coordinates) {
@@ -1540,7 +1544,34 @@ function renderTeamPlayerMarkers() {
       removeMarker(`player-${uid}`);
       continue;
     }
-    if (Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && p.online) {
+    if (p?.online) {
+  const useLocalPosition =
+    uid === state.uid && state.currentLocation;
+
+  const lat = useLocalPosition
+    ? state.currentLocation.lat
+    : p?.lat;
+
+  const lng = useLocalPosition
+    ? state.currentLocation.lng
+    : p?.lng;
+
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    const id = `player-${uid}`;
+    seen.add(id);
+
+    addOrUpdateMarker(id, {
+      ...p,
+      lat,
+      lng,
+      squad,
+      color,
+      kind: "player"
+    });
+
+    count++;
+  }
+}
       const id = `player-${uid}`;
       seen.add(id);
       addOrUpdateMarker(id, { ...p, squad, color, kind: "player" });
