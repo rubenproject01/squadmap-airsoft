@@ -3226,7 +3226,11 @@ $("admin-password").addEventListener("keydown", (e) => {
 });
 $("admin-logout-btn").addEventListener("click", logout);
 $("create-game-btn").addEventListener("click", createGame);
-$("admin-watch-btn").addEventListener("click", watchAdminGame);
+$("admin-game-code").addEventListener("change", () => {
+  if (!$("admin-game-code").value) return;
+
+  watchAdminGame();
+});
 $("admin-refresh-games-btn").addEventListener(
   "click",
   () => loadAdminGames()
