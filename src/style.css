@@ -427,7 +427,7 @@ body {
 
 /* Créditos de OpenStreetMap discretos, sin botón de información */
 #map .maplibregl-ctrl-attrib {
-  font-size: 9px;
+  font-size: 4px;
   line-height: 1.2;
   padding: 2px 5px;
   opacity: 0.99;
