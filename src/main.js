@@ -1967,6 +1967,7 @@ async function confirmDeath() {
     });
 
     state.dead = true;
+    stopDeviceOrientation();
     state.currentLocation = null;
     state.placingEnemy = false;
     state.placingOrder = false;
@@ -1990,6 +1991,7 @@ async function confirmDeath() {
 
 
 async function leaveGame(silent = false) {
+  stopDeviceOrientation();
   const game = state.game;
   const team = state.team;
   const uid = state.uid;
