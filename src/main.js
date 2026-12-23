@@ -564,7 +564,7 @@ function renderTeams(target, players, captains, admin = false) {
       const group = entries.filter(([, p]) => p?.team === team),
         captain = captains[team],
         capName = players[captain]?.name || "Sin asignar";
-      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3>${group.map(([uid, p]) => `<div class="lobby-member"><strong>${esc(p.name)}<strong> ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Army Rangers" : "Navy SEALs"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted"></p>'}</section>`;
+      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3>${group.map(([uid, p]) => `<div class="lobby-member"><strong>${esc(p.name)}</strong> ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Army Rangers" : "Navy SEALs"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted"></p>'}</section>`;
     })
     .join("");
   if (admin) {
@@ -2933,50 +2933,131 @@ await watchAdminGame();
     $("create-game-status").textContent = e.message;
   }
 }
+
 async function watchAdminGame() {
-  const g = code($("admin-game-code").value);
+  // Utilizar la clave exacta del desplegable.
+  const g = String($("admin-game-code")?.value || "").trim();
+
   unsub(state.adminGameUnsubs);
+  state.adminGameUnsubs = [];
+
   state.adminGame = g;
   state.adminInLobby = false;
   state.adminJoinedTeam = "";
+  state.adminLobby = {};
+  state.adminCaptains = {};
+
   $("admin-lobby").innerHTML = "";
   $("admin-captains").innerHTML = "";
-  if (!g) return;
-  try {
-    const info = await get(dbRef(`games/${g}/info`));
-    if (!info.exists()) throw Error("Partida inexistente.");
-    state.adminGameUnsubs.push(
-      onValue(dbRef(`games/${g}/lobby`), (s) => {
-        state.adminLobby = s.val() || {};
-        renderAdminGame();
-      }),
-    );
-    state.adminGameUnsubs.push(
-      onValue(dbRef(`games/${g}/captains`), (s) => {
-        state.adminCaptains = s.val() || {};
-        renderAdminGame();
-      }),
-    );
-    state.adminGameUnsubs.push(
-      onValue(dbRef(`games/${g}/info`), (s) => {
+  $("close-game-btn").classList.add("hidden");
 
-  const status = s.val()?.status;
+  if (!g) {
+    $("admin-game-status").textContent = "Selecciona una partida.";
+    renderAdminGame();
+    return;
+  }
 
   $("admin-game-status").textContent =
-    `Partida ${g}: ${status || "sin estado"}`;
+    `Cargando la sala ${g}...`;
 
+  const reportReadError = (section, error) => {
+    console.error(`Error leyendo ${section} de ${g}:`, error);
 
-$("close-game-btn").classList.toggle(
-"hidden",
-status !== "active" && status !== "waiting"
-);
+    if (state.adminGame === g) {
+      $("admin-game-status").textContent =
+        `No se pudo cargar ${section} de ${g}: ${error.message || error}`;
+    }
+  };
 
-}),
+  try {
+    // Comprobar la partida y cargar sus datos iniciales.
+    const [infoSnap, lobbySnap, captainsSnap] = await Promise.all([
+      get(dbRef(`games/${g}/info`)),
+      get(dbRef(`games/${g}/lobby`)),
+      get(dbRef(`games/${g}/captains`))
+    ]);
+
+    // Evitar que una selección anterior sobrescriba la actual.
+    if (state.adminGame !== g) return;
+
+    if (!infoSnap.exists()) {
+      throw new Error(`La partida ${g} no existe en Firebase.`);
+    }
+
+    state.adminLobby = lobbySnap.val() || {};
+    state.adminCaptains = captainsSnap.val() || {};
+
+    renderAdminGame();
+
+    const updateInfo = (info) => {
+      const status = info?.status || "sin estado";
+
+      $("admin-game-status").textContent =
+        `Partida ${g}: ${status}`;
+
+      $("close-game-btn").classList.toggle(
+        "hidden",
+        status !== "active" && status !== "waiting"
+      );
+    };
+
+    updateInfo(infoSnap.val());
+
+    // Mantener actualizados los jugadores.
+    state.adminGameUnsubs.push(
+      onValue(
+        dbRef(`games/${g}/lobby`),
+        (snap) => {
+          if (state.adminGame !== g) return;
+
+          state.adminLobby = snap.val() || {};
+          renderAdminGame();
+        },
+        (error) => reportReadError("la lista de jugadores", error)
+      )
     );
-  } catch (e) {
-    $("admin-game-status").textContent = e.message;
+
+    // Mantener actualizados los capitanes.
+    state.adminGameUnsubs.push(
+      onValue(
+        dbRef(`games/${g}/captains`),
+        (snap) => {
+          if (state.adminGame !== g) return;
+
+          state.adminCaptains = snap.val() || {};
+          renderAdminGame();
+        },
+        (error) => reportReadError("los capitanes", error)
+      )
+    );
+
+    // Mantener actualizado el estado de la partida.
+    state.adminGameUnsubs.push(
+      onValue(
+        dbRef(`games/${g}/info`),
+        (snap) => {
+          if (state.adminGame !== g) return;
+          updateInfo(snap.val());
+        },
+        (error) => reportReadError("la información de la partida", error)
+      )
+    );
+
+  } catch (error) {
+    console.error("Error cargando sala de administración:", error);
+
+    if (state.adminGame === g) {
+      state.adminLobby = {};
+      state.adminCaptains = {};
+
+      renderAdminGame();
+
+      $("admin-game-status").textContent =
+        `No se pudo cargar la sala ${g}: ${error.message || error}`;
+    }
   }
 }
+
 function renderAdminGame() {
   renderTeams("admin-lobby", state.adminLobby, state.adminCaptains, !state.adminInLobby);
   updateAdminAccess();
