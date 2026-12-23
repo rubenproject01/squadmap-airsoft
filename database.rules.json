@@ -78,13 +78,13 @@
           "help": {
             "$uid": {
               ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
-              ".validate": "newData.hasChildren(['lat','lng','createdAt','expiresAt','createdBy','team']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 90000 && newData.child('createdBy').val() === $uid && newData.child('team').val() === $team"
+              ".validate": "newData.hasChildren(['lat','lng','createdAt','expiresAt','createdBy','team']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 100000 && newData.child('createdBy').val() === $uid && newData.child('team').val() === $team"
             }
           },
           "enemy": {
             "$uid": {
               ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
-              ".validate": "newData.hasChildren(['lat','lng','createdAt','expiresAt','createdBy','team']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 90000 && newData.child('createdBy').val() === $uid && newData.child('team').val() === $team"
+              ".validate": "newData.hasChildren(['lat','lng','createdAt','expiresAt','createdBy','team']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 100000 && newData.child('createdBy').val() === $uid && newData.child('team').val() === $team"
             }
           }
         }
@@ -137,7 +137,26 @@
             ".validate": "newData.hasChildren(['lat','lng','team','squad','createdBy','createdAt']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('team').val() === $team && newData.child('squad').val() === $squad && newData.child('createdBy').val() === root.child('games').child($game).child('captains').child($team).val() && newData.child('createdAt').isNumber()"
           }
         }
+      },
+      
+"captainPlans": {
+  "$team": {
+    ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+
+    "$squad": {
+".write": "auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && ($team === 'red' || $team === 'blue') && ($squad === 'alfa' || $squad === 'beta' || $squad === 'charlie') && root.child('games').child($game).child('captains').child($team).val() === auth.uid && root.child('games').child($game).child('info').child('status').val() === 'waiting'",
+
+".validate": "newData.hasChildren(['points','updatedAt','updatedBy']) && newData.child('points').hasChildren(['0','1']) && newData.child('updatedAt').isNumber() && newData.child('updatedBy').val() === auth.uid && newData.child('updatedAt').val() > 0",
+
+      "points": {
+        "$point": {
+          ".validate": "newData.hasChildren(['lat','lng']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180"
+        }
       }
+    }
+  }
+}
+
     }
   },
   "memberships": {
