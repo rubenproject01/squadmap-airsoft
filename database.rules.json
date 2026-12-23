@@ -25,8 +25,9 @@
       ".validate": "newData.isString() && root.child('games').child(newData.val()).child('info').child('status').val() === 'waiting'"
     }
   },
-  "games": {
-    "$game": {
+"games": {
+  ".read": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'",
+  "$game": {
       "info": {
         ".read": "auth !== null",
         "code": {
