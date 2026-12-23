@@ -1980,15 +1980,11 @@ if (state.planningMap) {
 
         updatePlanningMapRoutes();
         renderCaptainPlanEditor();
-      });
+     });
     });
 
-  const savedPoints =
-    getCaptainPlanPoints(state.captainPlans[squad]);
-
-  status.textContent = state.planEditing
-    ? `Puntos del recorrido: ${points.length}/30.`
-    : `${squad.toUpperCase()}: ${savedPoints.length} puntos guardados.`;
+  // No mostramos el número de puntos guardados.
+  status.textContent = "";
 }
 
 async function saveCaptainPlan() {
