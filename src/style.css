@@ -527,43 +527,6 @@ body {
 }
 
 
-/* Tres controles en una única fila */
-.plan-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-  margin-top: 12px;
-  width: 100%;
-}
-
-.plan-actions button {
-  width: 100%;
-  min-width: 0;
-  min-height: 43px;
-  margin: 0;
-  padding: 8px 3px;
-  font-size: 12px;
-  white-space: nowrap;
-  text-align: center;
-}
-
-.plan-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-@media(max-width: 380px) {
-  .plan-actions {
-    gap: 5px;
-  }
-
-  .plan-actions button {
-    font-size: 10px;
-    padding: 7px 2px;
-  }
-}
-
-
 .plan-readonly {
   margin-top: 12px;
   padding: 12px;
@@ -578,10 +541,6 @@ body {
   #planning-map {
     height: 42vh;
     min-height: 280px;
-  }
-
-  .plan-actions button {
-    font-size: 12px;
   }
 }
 
@@ -662,28 +621,30 @@ body {
 }
 
 
-/* Plan táctico: historial deshacer/rehacer y acciones ampliables */
-.plan-history-controls {
+/* Plan táctico: historial y acciones por punto */
+.plan-history-buttons {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 12px;
 }
 
-.plan-history-controls button {
-  min-width: 0;
+.plan-history-buttons button {
   margin: 0;
-  background: #334238;
-  color: #eef4ef;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
 }
 
-.plan-history-controls button span {
-  font-size: 19px;
-  line-height: 0.8;
-  margin-right: 4px;
+.plan-history-buttons button span {
+  font-size: 23px;
+  line-height: 1;
 }
 
-.plan-history-controls button:disabled {
+.plan-history-buttons button:disabled,
+.plan-tactical-action:disabled {
   opacity: 0.35;
   cursor: default;
 }
@@ -696,17 +657,17 @@ body {
 }
 
 .plan-tactical-action {
+  min-width: 0;
+  min-height: 78px;
+  margin: 0;
+  padding: 8px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 0;
-  min-height: 76px;
-  margin: 0;
-  padding: 8px 3px;
-  color: #eef4ef;
   background: #33483b;
+  color: #fff;
   border: 2px solid transparent;
   font-size: 11px;
   line-height: 1.2;
@@ -715,38 +676,27 @@ body {
 }
 
 .plan-tactical-action svg {
-  display: block;
-  width: 27px;
-  height: 27px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.2;
+  stroke-width: 2.3;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .plan-tactical-action.active {
-  border-color: #ffffff;
   background: #526b59;
+  border-color: #fff;
   box-shadow: 0 0 0 2px #ffffff35;
 }
 
-.plan-tactical-action:disabled {
-  opacity: 0.35;
-  cursor: default;
+.plan-editor-hint {
+  margin-top: 10px !important;
 }
 
 @media(max-width:380px) {
-  .plan-tactical-actions {
-    gap: 5px;
-  }
-
-  .plan-tactical-action {
-    font-size: 10px;
-  }
-
-  .plan-history-controls {
-    gap: 6px;
-  }
+  .plan-tactical-actions { gap: 5px; }
+  .plan-tactical-action { font-size: 10px; padding: 7px 2px; }
 }
-
