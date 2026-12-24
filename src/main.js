@@ -177,6 +177,32 @@ function squadBadgeSvg(squad) {
 }
 
 function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
+
+function sortLobbyMembers(entries, captainUid, groupBySquad = false) {
+  const captainSquad = captainUid
+    ? squadFor(captainUid)
+    : "alfa";
+
+  const squadOrder = [
+    captainSquad,
+    ...["alfa", "beta", "charlie"].filter(s => s !== captainSquad)
+  ];
+
+  return [...entries].sort((a, b) => {
+    // El capitán siempre aparece primero.
+    if (a[0] === captainUid) return -1;
+    if (b[0] === captainUid) return 1;
+
+    // En el equipo contrario solo cambiamos la posición del capitán.
+    if (!groupBySquad) return 0;
+
+    // En el equipo propio agrupamos por escuadrones.
+    return squadOrder.indexOf(squadFor(a[0])) -
+           squadOrder.indexOf(squadFor(b[0]));
+  });
+}
+
+
 function applySquadTheme() {
   const squad = squadFor(state.uid);
   const tint = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
@@ -557,33 +583,105 @@ async function chooseTeam(team) {
     $("team-error").textContent = e.message;
   }
 }
+
 function renderTeams(target, players, captains, admin = false) {
   const entries = Object.entries(players);
+
   $(target).innerHTML = ["red", "blue"]
-    .map((team) => {
-      const group = entries.filter(([, p]) => p?.team === team),
-        captain = captains[team],
-        capName = players[captain]?.name || "Sin asignar";
-      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3>${group.map(([uid, p]) => `<div class="lobby-member"><strong>${esc(p.name)}</strong> ${uid === captain ? "★" : ""}${admin ? `<div><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Army Rangers" : "Navy SEALs"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>` : ""}</div>`).join("") || '<p class="muted"></p>'}</section>`;
+    .map(team => {
+      const group = entries.filter(([, p]) => p?.team === team);
+      const captain = captains?.[team];
+
+      // Solo decoramos y agrupamos el equipo propio del jugador.
+      const isOwnTeam =
+        target === "lobby-teams" &&
+        !!state.team &&
+        team === state.team;
+
+      const orderedGroup = sortLobbyMembers(
+        group,
+        captain,
+        isOwnTeam
+      );
+
+      const members = orderedGroup.map(([uid, p]) => {
+        const squad = squadFor(uid);
+        const squadColor = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+
+        const squadBadge = isOwnTeam
+          ? `<span class="member-squad-badge">
+               ${squadBadgeSvg(squad)}
+             </span>`
+          : "";
+
+        const nameStyle = isOwnTeam
+          ? `style="--member-squad-color:${squadColor}"`
+          : "";
+
+        const captainBadge = uid === captain
+          ? `<span class="captain-insignia"
+                   title="Capitán"
+                   aria-label="Capitán">C</span>`
+          : "";
+
+        const adminControls = admin
+          ? `<div class="lobby-member-actions">
+               <button class="quiet"
+                 data-switch="${esc(uid)}"
+                 data-team="${team}">
+                 Cambiar a ${team === "red" ? "Army Rangers" : "Navy SEALs"}
+               </button>
+               <button class="secondary"
+                 data-captain="${esc(uid)}"
+                 data-team="${team}">
+                 Capitán
+               </button>
+             </div>`
+          : "";
+
+        return `
+          <div class="lobby-member">
+            <div class="lobby-member-identity">
+              ${squadBadge}
+              <strong class="lobby-member-name" ${nameStyle}>
+                ${esc(p.name)}
+              </strong>
+              ${captainBadge}
+            </div>
+            ${adminControls}
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <section class="lobby-team ${team}">
+          <h3>
+            ${team === "red" ? "Navy SEALs" : "Army Rangers"}
+            <span class="count">${group.length}</span>
+          </h3>
+          ${members || '<p class="muted"></p>'}
+        </section>
+      `;
     })
     .join("");
+
   if (admin) {
-    $(target)
-      .querySelectorAll("[data-switch]")
-      .forEach((b) =>
+    $(target).querySelectorAll("[data-switch]")
+      .forEach(b =>
         b.addEventListener("click", () =>
-          switchTeam(b.dataset.switch, b.dataset.team),
-        ),
+          switchTeam(b.dataset.switch, b.dataset.team)
+        )
       );
-    $(target)
-      .querySelectorAll("[data-captain]")
-      .forEach((b) =>
+
+    $(target).querySelectorAll("[data-captain]")
+      .forEach(b =>
         b.addEventListener("click", () =>
-          assignCaptain(b.dataset.captain, b.dataset.team),
-        ),
+          assignCaptain(b.dataset.captain, b.dataset.team)
+        )
       );
   }
 }
+
 function enterLobby() {
   unsub(state.lobbyUnsubs);
   state.started = false;
@@ -693,9 +791,13 @@ function subscribeSquads() {
 }
 function renderLobby() {
   renderTeams("lobby-teams", state.lobby, state.captains);
-  const mine = Object.entries(state.lobby).filter(
-    ([, p]) => p?.team === state.team,
-  );
+  const mine = sortLobbyMembers(
+  Object.entries(state.lobby).filter(
+    ([, p]) => p?.team === state.team
+  ),
+  state.captains?.[state.team],
+  true
+);
   $("my-squads").innerHTML = ["Alfa", "Beta", "Charlie"]
     .map(
       (s) =>
