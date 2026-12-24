@@ -1,0 +1,27 @@
+ACTUALIZACION DEL PLAN TACTICO SQUADMAP
+
+Base: VERSION_OK_2026_12_25_DESPUES_UNIFICAR_MENU_ESCUADRONES.zip
+
+Archivos incluidos para sustituir en tu proyecto:
+- src/main.js
+- src/style.css
+- database.rules.json
+
+index.html no necesita cambios para esta actualizacion.
+
+Cambios:
+- Guardado automatico de puntos al dibujar, deshacer y rehacer.
+- Botones Volver / Adelante con historial independiente por escuadron.
+- Tres acciones: Aguantar posicion (escudo), Avanzar con sigilo (ojo tachado), Escaleras.
+- Un unico icono tactico activo por escuadron; pulsarlo de nuevo lo quita y otro lo sustituye.
+- Icono colocado en el ultimo punto del recorrido y desplazado al cambiar el extremo.
+- Sincronizacion Firebase en tiempo real en sala de espera y suscripcion mantenida durante la partida.
+- En espera cada equipo ve sus tres rutas; en partida el capitan ve las tres y cada jugador la de su escuadron.
+
+IMPORTANTE:
+- Publica tambien database.rules.json en Firebase Realtime Database Rules.
+- La validacion acepta rutas desde 1 punto (el primer punto tambien se guarda) hasta 30 puntos.
+- La edicion sigue limitada a la sala de espera, de acuerdo con la regla existente.
+- node --check src/main.js: correcto.
+- database.rules.json: JSON valido.
+- No se pudo ejecutar npm run build porque el ZIP de entrada no incluye node_modules.
