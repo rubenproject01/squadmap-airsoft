@@ -584,3 +584,64 @@ body {
     font-size: 12px;
   }
 }
+/* Identidad de los jugadores en la lista de equipos */
+.lobby-member-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 27px;
+}
+
+.lobby-member-name {
+  color: var(--member-squad-color, #eef4ef);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.member-squad-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.member-squad-badge .squad-badge-icon {
+  width: 21px;
+  height: 25px;
+  filter: none;
+}
+
+/* Distintivo de capitán en forma de brazalete */
+.captain-insignia {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 18px;
+  border: 1px solid #fff0b5;
+  border-radius: 5px;
+  background: #d6a943;
+  color: #172018;
+  font-size: 11px;
+  font-weight: 1000;
+  transform: rotate(-8deg);
+  box-shadow: 0 1px 4px #0008;
+}
+
+.lobby-member-actions {
+  margin-top: 5px;
+}
+
+@media(max-width:520px) {
+  .member-squad-badge .squad-badge-icon {
+    width: 19px;
+    height: 23px;
+  }
+
+  .captain-insignia {
+    width: 20px;
+    height: 17px;
+  }
+}
