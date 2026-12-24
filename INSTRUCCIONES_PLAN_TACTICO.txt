@@ -1,0 +1,56 @@
+SQUADMAP - ACTUALIZACION DEL PLAN TACTICO
+===========================================
+
+Base de trabajo:
+Los cuatro archivos que el usuario adjuntó en esta conversación.
+No se ha utilizado ninguna copia ZIP anterior.
+
+ARCHIVOS INCLUIDOS
+------------------
+index.html
+  Incluido como referencia; no ha sido modificado.
+
+src/main.js
+  - Guardado automático al añadir puntos.
+  - Deshacer / rehacer independientes por escuadrón.
+  - Tres acciones: Aguantar posición, Avanzar con sigilo y Escaleras.
+  - Un único icono activo por escuadrón; pulsarlo de nuevo lo quita.
+  - Cambiar de acción sustituye la anterior.
+  - El icono se dibuja en el último punto del recorrido.
+  - Se mantienen las rutas y flechas existentes.
+  - La suscripción de planes continúa activa al entrar en partida para recibir snapshots.
+
+src/style.css
+  - Diseño de los dos controles de historial.
+  - Tres botones sencillos de acciones tácticas.
+
+database.rules.json
+  - Solo se modifican las validaciones de captainPlans.
+  - Se acepta guardar desde un único punto (necesario para autosave por toque).
+  - Índices permitidos: 0 a 29 (máximo 30 puntos).
+  - Se validan las acciones hold, stealth y stairs.
+  - Las expresiones .read y .write existentes se conservan sin cambios.
+
+INSTALACION
+-----------
+1. Sustituye src/main.js.
+2. Sustituye src/style.css.
+3. Publica database.rules.json en Firebase Realtime Database.
+4. index.html no necesita sustituirse; se incluye sin cambios como referencia.
+5. Recarga SquadMap completamente en los dispositivos de prueba.
+
+COMPORTAMIENTO
+--------------
+- En sala de espera el equipo recibe los tres planes mediante la suscripción existente.
+- El capitán puede dibujar, deshacer, rehacer y cambiar acciones.
+- Los cambios se guardan automáticamente en Firebase.
+- En partida se conserva la visualización: el capitán ve los tres recorridos y cada jugador el de su escuadrón.
+- La escritura continúa restringida al estado waiting conforme a la regla .write original.
+- El historial deshacer/rehacer es local al dispositivo del capitán y se reinicia al salir/recargar. Los puntos y la acción sí quedan guardados en Firebase.
+
+VALIDACION REALIZADA
+--------------------
+- node --check src/main.js: correcto.
+- database.rules.json: JSON válido.
+- Se ha comprobado que .read y .write de captainPlans no cambian.
+- No se ha ejecutado Vite ni un emulador de Firebase porque el conjunto adjunto no incluye package.json, firebase.json ni dependencias.
