@@ -818,7 +818,7 @@ function renderLobby() {
 
   renderTeams("lobby-teams", state.lobby, state.captains);
 
-  const mine = sortTeamEntries(
+  const mine = sortLobbyMembers(
     Object.entries(state.lobby || {}).filter(
       ([, player]) => player?.team === myTeam
     ),
