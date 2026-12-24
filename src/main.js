@@ -642,11 +642,14 @@ function renderTeams(target, players, captains, admin = false) {
           ? `style="--member-squad-color:${squadColor}"`
           : "";
 
-        const captainBadge = uid === captain
-          ? `<span class="captain-insignia"
-                   title="Capitán"
-                   aria-label="Capitán">C</span>`
-          : "";
+const captainBadge = uid === captain
+  ? `<img
+       class="captain-badge-image"
+       src="./captain-badge-c.png"
+       alt="Capitán"
+       title="Capitán"
+     >`
+  : "";
 
         const adminControls = admin
           ? `<div class="lobby-member-actions">
