@@ -1,0 +1,24 @@
+SQUADMAP - ACTUALIZACION DE PLAN TACTICO
+
+Base: los cuatro archivos adjuntados por el usuario en esta conversacion.
+
+Archivos incluidos:
+- index.html (sin cambios)
+- src/main.js (editor tactico actualizado)
+- src/style.css (controles del plan tactico)
+- database.rules.json (validaciones de puntos e iconos)
+
+Cambios:
+1. Cada punto puede tener como maximo una accion: hold, stealth o stairs.
+2. Un recorrido puede tener acciones en distintos puntos.
+3. Cada accion se dibuja dentro de un circulo con borde del color del escuadron.
+4. Se eliminan los puntos intermedios normales y las flechas de direccion de las rutas.
+5. Desde un punto con accion stealth, los tramos siguientes son discontinuos hasta el siguiente punto que tenga cualquier accion; esa nueva accion determina el estilo de los tramos posteriores.
+6. Deshacer y rehacer restauran puntos y sus acciones.
+7. Los cambios se guardan automaticamente en Firebase.
+8. Se permite guardar desde un unico punto; al borrar el ultimo punto se elimina el plan.
+9. Se mantiene la lectura por equipo y las reglas de escritura del capitan; solo cambian validaciones de los datos.
+
+Instalacion: sustituir los archivos incluidos manteniendo sus rutas. Publicar database.rules.json en Firebase Realtime Database.
+
+Validaciones ejecutadas: node --check src/main.js y JSON parse de database.rules.json. No se ha ejecutado un build Vite completo ni una prueba contra Firebase real.
