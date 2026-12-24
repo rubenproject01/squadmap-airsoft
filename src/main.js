@@ -177,6 +177,30 @@ function squadBadgeSvg(squad) {
 }
 
 function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
+function getAssignedCaptainTeam(uid = state.uid) {
+  return ["red", "blue"].find(
+    team => state.captains?.[team] === uid
+  ) || "";
+}
+
+function resolveLobbyTeam() {
+  const memberTeam = state.lobby?.[state.uid]?.team;
+  const captainTeam = getAssignedCaptainTeam();
+
+  const resolvedTeam = ["red", "blue"].includes(memberTeam)
+    ? memberTeam
+    : captainTeam || (
+        ["red", "blue"].includes(state.team)
+          ? state.team
+          : ""
+      );
+
+  if (resolvedTeam) {
+    state.team = resolvedTeam;
+  }
+
+  return resolvedTeam;
+}
 
 function sortLobbyMembers(entries, captainUid, groupBySquad = false) {
   const captainSquad = captainUid
@@ -790,72 +814,72 @@ function subscribeSquads() {
   );
 }
 function renderLobby() {
+  const myTeam = resolveLobbyTeam();
+
   renderTeams("lobby-teams", state.lobby, state.captains);
-  const mine = sortLobbyMembers(
-  Object.entries(state.lobby).filter(
-    ([, p]) => p?.team === state.team
-  ),
-  state.captains?.[state.team],
-  true
-);
-  $("my-squads").innerHTML = ["Alfa", "Beta", "Charlie"]
-    .map(
-      (s) =>
-        `<div class="squad-box"><strong>${s}</strong>${
-          mine
-            .filter(([uid]) => squadFor(uid) === s.toLowerCase())
-            .map(([, p]) => `<div>${esc(p.name)}</div>`)
-            .join("")
-        }</div>`,
-    )
-    .join("");
-  const captain = !!state.team && state.captains[state.team] === state.uid;
+
+  const mine = sortTeamEntries(
+    Object.entries(state.lobby || {}).filter(
+      ([, player]) => player?.team === myTeam
+    ),
+    state.captains?.[myTeam],
+    true
+  );
+
+  const captain =
+    !!myTeam &&
+    getAssignedCaptainTeam() === myTeam;
+
   $("captain-controls").classList.toggle("hidden", !captain);
-  $("squad-status").textContent = !state.team
-    ? "Has accedido como administrador sin participar como jugador."
-    : captain
-      ? ""
-      : "";
+
   if (captain) {
     $("captain-assignments").innerHTML = mine
-      .map(
-        ([uid, p]) =>
-`<label class="squad-player-row">
-  <strong>${esc(p.name)}</strong>
-  <select data-squad-uid="${esc(uid)}">
-${["alfa", "beta", "charlie"].map((x) =>
-  `<option value="${x}" ${squadFor(uid) === x ? "selected" : ""}>
-    ${x[0].toUpperCase() + x.slice(1)}
-  </option>`
-).join("")}
-  </select>
-</label>`,      )
+      .map(([uid, player]) => {
+        const squad = squadFor(uid);
+        const squadColor =
+          SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+
+        return `
+          <label class="squad-player-row">
+            <strong style="color:${squadColor}">
+              ${squadBadgeSvg(squad)}
+              ${esc(player.name)}
+            </strong>
+
+            <select data-squad-uid="${esc(uid)}">
+              ${["alfa", "beta", "charlie"].map(value =>
+                `<option value="${value}"
+                  ${squad === value ? "selected" : ""}>
+                  ${value[0].toUpperCase() + value.slice(1)}
+                </option>`
+              ).join("")}
+            </select>
+          </label>
+        `;
+      })
       .join("");
+
     $("captain-assignments")
       .querySelectorAll("select")
-      .forEach((sel) =>
-        sel.addEventListener("change", async () => {
+      .forEach(select =>
+        select.addEventListener("change", async () => {
           try {
-            if (sel.value)
-              await set(
-                dbRef(
-                  `games/${state.game}/squads/${state.team}/${sel.dataset.squadUid}`,
-                ),
-                sel.value,
-              );
-            else
-              await remove(
-                dbRef(
-                  `games/${state.game}/squads/${state.team}/${sel.dataset.squadUid}`,
-                ),
-              );
-          } catch (e) {
-            toast(e.message);
+            await set(
+              dbRef(
+                `games/${state.game}/squads/${myTeam}/${select.dataset.squadUid}`
+              ),
+              select.value
+            );
+          } catch (error) {
+            toast(error.message);
           }
-        }),
+        })
       );
+  } else {
+    $("captain-assignments").innerHTML = "";
   }
 
+  renderCaptainStartStatus();
   renderCaptainPlanEditor();
 }
 async function startGame() {
@@ -1077,14 +1101,17 @@ function renderCaptainStartStatus() {
   const red = state.startConfirmations?.red?.confirmed === true;
   const blue = state.startConfirmations?.blue?.confirmed === true;
   status.textContent = `Confirmaciones: Navy SEALs ${red ? "✓" : "pendiente"} · Army Rangers ${blue ? "✓" : "pendiente"}`;
-  const isCaptain = state.captains?.[state.team] === state.uid;
+  const captainTeam = getAssignedCaptainTeam();
+const isCaptain = !!captainTeam && captainTeam === state.team;
   button.classList.toggle("hidden", !isCaptain);
-  button.disabled = !isCaptain || state.startConfirmations?.[state.team]?.confirmed === true;
+  button.disabled =
+  !isCaptain ||
+  state.startConfirmations?.[captainTeam]?.confirmed === true;
   if (button.disabled && isCaptain) button.textContent = "Confirmación enviada";
 }
 
 async function confirmCaptainStart() {
-  const team = state.team;
+const team = getAssignedCaptainTeam();
   const g = state.game;
   if (!g || !team || state.captains?.[team] !== state.uid) {
     toast("Solo el capitán asignado puede confirmar el inicio.");
