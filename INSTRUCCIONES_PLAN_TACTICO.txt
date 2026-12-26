@@ -1,56 +1,59 @@
-SQUADMAP - ACTUALIZACION DEL PLAN TACTICO
-===========================================
+SQUADMAP - ACTUALIZACION PROFUNDA DEL MAPA TACTICO
+==================================================
 
-Base de trabajo:
-Los cuatro archivos que el usuario adjuntó en esta conversación.
-No se ha utilizado ninguna copia ZIP anterior.
+BASE DE TRABAJO
+---------------
+Exclusivamente el archivo squadmap-airsoft-main (11).zip facilitado por el usuario.
+No se han mezclado archivos de ZIP anteriores ni de GitHub.
 
-ARCHIVOS INCLUIDOS
-------------------
-index.html
-  Incluido como referencia; no ha sido modificado.
+CAMBIOS INCLUIDOS
+-----------------
+1. Preparacion de partida
+   - Deshacer y Rehacer aparecen encima de los botones Alfa, Beta y Charlie.
+   - Cada escuadron conserva su propio historial local.
+   - Solo se numeran los iconos Aguantar posicion, por separado desde 1 en cada escuadron.
+   - Sigilo y Escaleras mantienen sus iconos sin numeracion.
+   - Una ruta con puntos solo se guarda si contiene al menos un Aguantar posicion.
+   - La validacion se aplica en el cliente y en las reglas de Realtime Database.
 
-src/main.js
-  - Guardado automático al añadir puntos.
-  - Deshacer / rehacer independientes por escuadrón.
-  - Tres acciones: Aguantar posición, Avanzar con sigilo y Escaleras.
-  - Un único icono activo por escuadrón; pulsarlo de nuevo lo quita.
-  - Cambiar de acción sustituye la anterior.
-  - El icono se dibuja en el último punto del recorrido.
-  - Se mantienen las rutas y flechas existentes.
-  - La suscripción de planes continúa activa al entrar en partida para recibir snapshots.
+2. Inicio y pantalla de partida
+   - Se retiran los antiguos botones Alfa/Beta/Charlie de captainOrders de la pantalla de juego.
+   - El capitan recibe los controles tacticos bajo el mapa principal.
+   - Los controles incluyen Deshacer, Rehacer, Alfa, Beta, Charlie y las acciones tacticas.
+   - Los jugadores normales no reciben controles de capitan.
 
-src/style.css
-  - Diseño de los dos controles de historial.
-  - Tres botones sencillos de acciones tácticas.
+3. Progreso de rutas
+   - El progreso se guarda en el propio registro captainPlans de cada escuadron,
+     mediante el campo activeHoldNumber. No se crea un sistema paralelo.
+   - Al comenzar, cada ruta valida activa su primera posicion Aguantar posicion.
+   - El tramo hasta la posicion activa se dibuja normal; el resto semitransparente.
+   - Clic corto en Alfa/Beta/Charlie avanza al siguiente Aguantar posicion.
+   - Mantener pulsado 2 segundos retrocede una posicion; en la primera no retrocede.
+   - En la ultima posicion, el siguiente clic habilita colocar un nuevo punto en el mapa.
+   - El nuevo punto se convierte en nueva orden cuando se le asigna Aguantar posicion.
+   - El capitan puede asignar Hold, Sigilo o Escaleras al nuevo punto.
+   - Los iconos Aguantar posicion muestran su numero a todos los jugadores que ven esa ruta.
+   - Los indicadores numerados aparecen en el borde cuando la posicion queda fuera del mapa.
 
-database.rules.json
-  - Solo se modifican las validaciones de captainPlans.
-  - Se acepta guardar desde un único punto (necesario para autosave por toque).
-  - Índices permitidos: 0 a 29 (máximo 30 puntos).
-  - Se validan las acciones hold, stealth y stairs.
-  - Las expresiones .read y .write existentes se conservan sin cambios.
+4. Sincronizacion y permisos
+   - Los cambios de rutas y progreso se sincronizan en tiempo real mediante captainPlans.
+   - La escritura de captainPlans sigue reservada al capitan del equipo.
+   - Se permite escribir captainPlans durante waiting y active para permitir la ampliacion
+     de rutas y el avance de ordenes durante la partida.
+   - La lectura existente de captainPlans no se modifica.
+   - No se modifican las reglas de otros nodos.
 
-INSTALACION
------------
-1. Sustituye src/main.js.
-2. Sustituye src/style.css.
-3. Publica database.rules.json en Firebase Realtime Database.
-4. index.html no necesita sustituirse; se incluye sin cambios como referencia.
-5. Recarga SquadMap completamente en los dispositivos de prueba.
-
-COMPORTAMIENTO
---------------
-- En sala de espera el equipo recibe los tres planes mediante la suscripción existente.
-- El capitán puede dibujar, deshacer, rehacer y cambiar acciones.
-- Los cambios se guardan automáticamente en Firebase.
-- En partida se conserva la visualización: el capitán ve los tres recorridos y cada jugador el de su escuadrón.
-- La escritura continúa restringida al estado waiting conforme a la regla .write original.
-- El historial deshacer/rehacer es local al dispositivo del capitán y se reinicia al salir/recargar. Los puntos y la acción sí quedan guardados en Firebase.
+ARCHIVOS MODIFICADOS
+--------------------
+- index.html: sustituye los botones antiguos de orden por el contenedor de controles tacticos.
+- src/main.js: numeracion, progreso, sincronizacion, avance/retroceso, ampliacion y marcadores fuera de mapa.
+- src/style.css: controles de partida e indicadores numerados.
+- database.rules.json: validacion de al menos un hold y escritura del capitan en waiting/active.
 
 VALIDACION REALIZADA
 --------------------
-- node --check src/main.js: correcto.
-- database.rules.json: JSON válido.
-- Se ha comprobado que .read y .write de captainPlans no cambian.
-- No se ha ejecutado Vite ni un emulador de Firebase porque el conjunto adjunto no incluye package.json, firebase.json ni dependencias.
+- node --check src/main.js.
+- npm run check (configuracion Firebase).
+- database.rules.json parsea como JSON.
+- ZIP original comprobado antes de extraerlo.
+- No se ha ejecutado un build Vite ni una prueba real contra Firebase Emulator.
