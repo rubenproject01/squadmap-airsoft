@@ -755,8 +755,8 @@ body {
   background: transparent !important;
 }
 .plan-hold-number-badge {
-  width: 28px;
-  height: 28px;
+  width: 25.2px;
+  height: 25.2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -770,11 +770,11 @@ body {
   box-shadow: 0 1px 4px #000b;
 }
 .offscreen-icon .plan-hold-number-badge {
-  width: 15px;
-  height: 15px;
+  width: 13.5px;
+  height: 13.5px;
   box-sizing: border-box;
-  font-size: 8px;
-  border-width: 1.5px;
+  font-size: 7.2px;
+  border-width: 1.35px;
 }
 @media(max-width:380px) {
   .plan-game-squad-buttons { gap: 5px; }

@@ -125,6 +125,7 @@ planEditing: false,
 planDirty: false,
 planGameEditing: false,
 planGamePlacingSquad: null,
+planGameToolsVisible: false,
 planGamePendingPointSquad: null,
 planLongPressTimer: null,
 planSuppressNextClick: null,
@@ -860,6 +861,7 @@ for (const squad of PLAN_SQUADS) {
   state.started = true;
   state.planGameEditing = false;
   state.planGamePlacingSquad = null;
+  state.planGameToolsVisible = false;
   state.planGamePendingPointSquad = null;
   await ensureInitialCaptainPlanProgress();
   if (state.planUnsub) {
@@ -1587,6 +1589,9 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
       let runCoordinates = [];
       let runStealth = false;
       let runPending = false;
+      const previousHoldPointIndex = activeHoldNumber > 1
+        ? (holdPointIndexes[activeHoldNumber - 2] ?? -1)
+        : -1;
 
       const flushRun = () => {
         if (runCoordinates.length < 2) return;
@@ -1600,7 +1605,12 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
       for (let index = 0; index < points.length - 1; index++) {
         const point = points[index];
         const nextStealth = point.action ? point.action === "stealth" : runStealth;
-        const nextPending = gameMode && (activeHoldPointIndex < 0 || index >= activeHoldPointIndex);
+        // Solo el tramo entre la posición de mantener anterior y la actual
+        // permanece destacado. Tanto los tramos ya recorridos como los futuros
+        // quedan atenuados para que el jugador identifique el tramo vigente.
+        const isCurrentSegment = activeHoldPointIndex >= 0 &&
+          index >= previousHoldPointIndex && index < activeHoldPointIndex;
+        const nextPending = gameMode && !isCurrentSegment;
 
         if (runCoordinates.length && (nextStealth !== runStealth || nextPending !== runPending)) {
           flushRun();
@@ -1616,13 +1626,19 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
       flushRun();
     }
 
+    const previousHoldPointIndex = activeHoldNumber > 1
+      ? (holdPointIndexes[activeHoldNumber - 2] ?? -1)
+      : -1;
     points.forEach((point, pointIndex) => {
       if (!TACTICAL_ACTIONS[point.action]) return;
-      // En partida se conservan todos los iconos y su numeración, pero
-      // los que quedan después de la posición activa se atenúan.
-      const pendingIcon = gameMode && (
-        activeHoldPointIndex < 0 || pointIndex > activeHoldPointIndex
-      );
+      const isHold = point.action === "hold";
+      const isOnCurrentSegment = activeHoldPointIndex >= 0 &&
+        pointIndex >= previousHoldPointIndex && pointIndex <= activeHoldPointIndex;
+      // Las posiciones numeradas permanecen visibles para orientar al batallón,
+      // pero solo la activa destaca. Los iconos auxiliares solo aparecen
+      // cuando pertenecen al tramo que se está recorriendo.
+      if (gameMode && !isHold && !isOnCurrentSegment) return;
+      const pendingIcon = gameMode && isHold && pointIndex !== activeHoldPointIndex;
       const actionIcon = point.action === "hold"
         ? `captain-plan-hold-${point.holdNumber || 1}`
         : TACTICAL_ACTIONS[point.action].icon;
@@ -1815,7 +1831,7 @@ function addCaptainPlanLayers(map, prefix) {
       ["==", ["get", "kind"], "action"]
     ],
     paint: {
-      "circle-radius": 12.75,
+      "circle-radius": 11.475,
       "circle-color": "#17231b",
       "circle-opacity": ["case", ["==", ["get", "pending"], true], 0.16, 0.82],
       "circle-stroke-color": squadColor,
@@ -1836,7 +1852,7 @@ function addCaptainPlanLayers(map, prefix) {
     ],
     layout: {
       "icon-image": ["get", "actionIcon"],
-      "icon-size": 0.60,
+      "icon-size": 0.54,
       "icon-allow-overlap": true,
       "icon-ignore-placement": true
     },
@@ -2488,10 +2504,12 @@ function handleCaptainPlanSquadClick(squad) {
   if (!state.started || state.dead || state.gameOver || state.captains?.[state.team] !== state.uid) return;
   state.planGameEditing = true;
   state.selectedPlanSquad = squad;
+  state.planGameToolsVisible = false;
   state.planGamePlacingSquad = null;
   if (state.map) state.map.getCanvas().style.cursor = "";
   const { current, total } = getActiveHoldNumber(squad);
   if (!total || current >= total) {
+    state.planGameToolsVisible = true;
     state.planGamePlacingSquad = squad;
     state.planGamePendingPointSquad = null;
     state.placingEnemy = false;
@@ -2512,6 +2530,8 @@ function retreatCaptainPlanSquad(squad) {
   if (!state.started || state.dead || state.gameOver || state.captains?.[state.team] !== state.uid) return;
   state.planGameEditing = true;
   state.selectedPlanSquad = squad;
+  state.planGameToolsVisible = false;
+  state.planGamePlacingSquad = null;
   const { current } = getActiveHoldNumber(squad);
   if (current > 1) setCaptainPlanProgress(squad, current - 1);
   else {
@@ -2551,12 +2571,13 @@ function renderCaptainPlanGameControls() {
     </button>`;
   }).join("");
   const lastAction = points.length ? points[points.length - 1].action || "" : "";
-  const actionButtons = Object.entries(TACTICAL_ACTIONS).map(([key, item]) => `
+  const showTools = state.planGameToolsVisible && state.planGamePlacingSquad === squad;
+  const actionButtons = showTools ? Object.entries(TACTICAL_ACTIONS).map(([key, item]) => `
     <button type="button" class="plan-tactical-action ${lastAction === key ? "active" : ""}" data-game-plan-action="${key}" ${pendingPoint ? "" : "disabled"} title="${item.label}">
       ${tacticalActionSvg(key)}<span>${item.label}</span>
-    </button>`).join("");
+    </button>`).join("") : "";
 
-  editor.innerHTML = `<div class="plan-game-squad-buttons">${squadButtons}</div><div class="plan-tactical-actions">${actionButtons}</div>${historyButtons}`;
+  editor.innerHTML = `<div class="plan-game-squad-buttons">${squadButtons}</div>${showTools ? `<div class="plan-tactical-actions">${actionButtons}</div>${historyButtons}` : ""}`;
   editor.querySelectorAll("[data-game-plan-squad]").forEach(button => {
     const targetSquad = button.dataset.gamePlanSquad;
     button.addEventListener("pointerdown", () => {
@@ -2611,9 +2632,6 @@ function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
     for (const point of points) {
       if (point.action !== "hold") continue;
       number++;
-      // Los marcadores de borde también deben representar únicamente
-      // la posición activa, nunca todas las posiciones futuras.
-      if (number !== activeHoldNumber) continue;
       const id = `captain-plan-hold-${squad}-${number}`;
       wanted.add(id);
       addOrUpdateMarker(id, {
@@ -2622,6 +2640,7 @@ function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
         kind: "plan-hold-anchor",
         squad,
         number,
+        active: number === activeHoldNumber,
         color: SQUAD_COLORS[squad]
       });
     }
@@ -2826,6 +2845,7 @@ if (p.kind === "order") {
     if (p.kind === "plan-hold-anchor") {
       el.innerHTML = `<span class="plan-hold-number-badge" style="--plan-hold-color:${p.color}">${p.number}</span>`;
       el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
+      el.dataset.inactive = p.active ? "false" : "true";
       el.style.opacity = "0";
     }
     if (p.kind === "grave") el.textContent = "🪦";
@@ -2869,6 +2889,7 @@ if (isOwnPlayer) {
 } else if (p.kind === "plan-hold-anchor") {
   el.innerHTML = `<span class="plan-hold-number-badge" style="--plan-hold-color:${p.color}">${p.number}</span>`;
   el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
+  el.dataset.inactive = p.active ? "false" : "true";
   el.style.opacity = "0";
 } else if (p.kind === "enemy") {
   el.innerHTML = ENEMY_ICON;
@@ -2990,7 +3011,8 @@ const ty = Math.abs(dy) > 0
         : originalElement.innerHTML,
       background: isOwnPosition
         ? originalElement.style.background
-        : "transparent"
+        : "transparent",
+      opacity: isPlanHoldAnchor && originalElement.dataset.inactive === "true" ? 0.24 : 1
     });
   }
 
@@ -3036,6 +3058,7 @@ element.innerHTML = `
     const icon = element.querySelector(".offscreen-icon");
     icon.innerHTML = item.icon;
     icon.style.background = item.background;
+    icon.style.opacity = String(item.opacity ?? 1);
 
 const lateral = item.side === "left" || item.side === "right";
 
@@ -3273,6 +3296,7 @@ if (state.planUnsub) {
 destroyPlanningMap();
 state.planGameEditing = false;
 state.planGamePlacingSquad = null;
+state.planGameToolsVisible = false;
 state.planGamePendingPointSquad = null;
 clearTimeout(state.planLongPressTimer);
 state.planLongPressTimer = null;
