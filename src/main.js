@@ -1618,6 +1618,10 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
 
     points.forEach(point => {
       if (!TACTICAL_ACTIONS[point.action]) return;
+      // Durante la partida solo se muestra el marcador de la posición
+      // «Aguantar posición» que está activa para este escuadrón.
+      // En preparación se siguen mostrando todos los iconos de la ruta.
+      if (gameMode && point.action === "hold" && point.holdNumber !== activeHoldNumber) return;
       const actionIcon = point.action === "hold"
         ? `captain-plan-hold-${point.holdNumber || 1}`
         : TACTICAL_ACTIONS[point.action].icon;
@@ -2611,9 +2615,13 @@ function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
     const points = state.planGameEditing && squad === state.selectedPlanSquad
       ? cloneCaptainPlanPoints(state.planDrafts[squad])
       : getCaptainPlanPoints(state.captainPlans?.[squad]);
+    const activeHoldNumber = Math.max(1, Number(state.captainPlans?.[squad]?.activeHoldNumber) || 1);
     for (const point of points) {
       if (point.action !== "hold") continue;
       number++;
+      // Los marcadores de borde también deben representar únicamente
+      // la posición activa, nunca todas las posiciones futuras.
+      if (number !== activeHoldNumber) continue;
       const id = `captain-plan-hold-${squad}-${number}`;
       wanted.add(id);
       addOrUpdateMarker(id, {
