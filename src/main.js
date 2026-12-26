@@ -1616,12 +1616,13 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
       flushRun();
     }
 
-    points.forEach(point => {
+    points.forEach((point, pointIndex) => {
       if (!TACTICAL_ACTIONS[point.action]) return;
-      // Durante la partida solo se muestra el marcador de la posición
-      // «Aguantar posición» que está activa para este escuadrón.
-      // En preparación se siguen mostrando todos los iconos de la ruta.
-      if (gameMode && point.action === "hold" && point.holdNumber !== activeHoldNumber) return;
+      // En partida se conservan todos los iconos y su numeración, pero
+      // los que quedan después de la posición activa se atenúan.
+      const pendingIcon = gameMode && (
+        activeHoldPointIndex < 0 || pointIndex > activeHoldPointIndex
+      );
       const actionIcon = point.action === "hold"
         ? `captain-plan-hold-${point.holdNumber || 1}`
         : TACTICAL_ACTIONS[point.action].icon;
@@ -1632,6 +1633,7 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
           kind: "action",
           action: point.action,
           actionIcon,
+          pending: pendingIcon,
           holdNumber: point.action === "hold" ? point.holdNumber : null
         },
         geometry: { type: "Point", coordinates: [point.lng, point.lat] }
@@ -1716,16 +1718,21 @@ function registerCaptainPlanIcons(map) {
     ctx.stroke();
   });
 
-  // Escalones sencillos.
+  // Escalera más legible: peldaños anchos y contrahuellas bien definidas.
   drawIcon("captain-plan-stairs", ctx => {
+    ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.moveTo(8, 54);
-    ctx.lineTo(8, 42);
-    ctx.lineTo(22, 42);
-    ctx.lineTo(22, 30);
-    ctx.lineTo(36, 30);
-    ctx.lineTo(36, 18);
-    ctx.lineTo(56, 18);
+    ctx.moveTo(8, 55);
+    ctx.lineTo(8, 43);
+    ctx.lineTo(22, 43);
+    ctx.lineTo(22, 31);
+    ctx.lineTo(36, 31);
+    ctx.lineTo(36, 19);
+    ctx.lineTo(56, 19);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(8, 55);
+    ctx.lineTo(56, 55);
     ctx.stroke();
   });
 }
@@ -1770,7 +1777,7 @@ function addCaptainPlanLayers(map, prefix) {
     paint: {
       "line-color": squadColor,
       "line-width": 4,
-      "line-opacity": ["case", ["==", ["get", "pending"], true], 0.22, 0.92]
+      "line-opacity": ["case", ["==", ["get", "pending"], true], 0.14, 0.78]
     }
   });
 
@@ -1792,7 +1799,7 @@ function addCaptainPlanLayers(map, prefix) {
     paint: {
       "line-color": squadColor,
       "line-width": 4,
-      "line-opacity": ["case", ["==", ["get", "pending"], true], 0.22, 0.92],
+      "line-opacity": ["case", ["==", ["get", "pending"], true], 0.14, 0.78],
       "line-dasharray": [2, 2]
     }
   });
@@ -1808,11 +1815,12 @@ function addCaptainPlanLayers(map, prefix) {
       ["==", ["get", "kind"], "action"]
     ],
     paint: {
-      "circle-radius": 17,
+      "circle-radius": 12.75,
       "circle-color": "#17231b",
-      "circle-opacity": 0.96,
+      "circle-opacity": ["case", ["==", ["get", "pending"], true], 0.16, 0.82],
       "circle-stroke-color": squadColor,
-      "circle-stroke-width": 3
+      "circle-stroke-width": 2.25,
+      "circle-stroke-opacity": ["case", ["==", ["get", "pending"], true], 0.2, 0.86]
     }
   });
 
@@ -1828,12 +1836,13 @@ function addCaptainPlanLayers(map, prefix) {
     ],
     layout: {
       "icon-image": ["get", "actionIcon"],
-      "icon-size": 0.48,
+      "icon-size": 0.60,
       "icon-allow-overlap": true,
       "icon-ignore-placement": true
     },
     paint: {
-      "icon-color": "#ffffff"
+      "icon-color": "#ffffff",
+      "icon-opacity": ["case", ["==", ["get", "pending"], true], 0.2, 1]
     }
   });
 }
@@ -2386,13 +2395,9 @@ function renderCaptainPlanEditor() {
   `).join("");
 
   controls.innerHTML = `
-    ${historyButtons}
     <div class="plan-squad-tabs">${tabs}</div>
-    <p class="muted plan-editor-hint">
-      Pulsa el mapa para añadir puntos. Las instrucciones se colocan en el último punto.
-      Cada ruta necesita al menos un icono «Aguantar posición» para guardarse.
-    </p>
     <div class="plan-tactical-actions">${actionButtons}</div>
+    ${historyButtons}
   `;
 
   controls.querySelectorAll("[data-plan-squad]").forEach(button => {
@@ -2434,11 +2439,7 @@ function renderCaptainPlanEditor() {
   });
 
   const hasHoldPosition = points.some(point => point.action === "hold");
-  status.textContent = points.length
-    ? hasHoldPosition
-      ? `Plan ${squad.toUpperCase()} · ${points.length} puntos · guardado automático`
-      : `Plan ${squad.toUpperCase()} · falta «Aguantar posición»; los cambios aún no se han guardado.`
-    : `Plan ${squad.toUpperCase()} · pulsa el mapa para empezar`;
+  status.textContent = "";
 }
 
 function getActiveHoldNumber(squad) {
@@ -2555,7 +2556,7 @@ function renderCaptainPlanGameControls() {
       ${tacticalActionSvg(key)}<span>${item.label}</span>
     </button>`).join("");
 
-  editor.innerHTML = `${historyButtons}<div class="plan-game-squad-buttons">${squadButtons}</div><div class="plan-tactical-actions">${actionButtons}</div>`;
+  editor.innerHTML = `<div class="plan-game-squad-buttons">${squadButtons}</div><div class="plan-tactical-actions">${actionButtons}</div>${historyButtons}`;
   editor.querySelectorAll("[data-game-plan-squad]").forEach(button => {
     const targetSquad = button.dataset.gamePlanSquad;
     button.addEventListener("pointerdown", () => {
@@ -2595,16 +2596,7 @@ function renderCaptainPlanGameControls() {
     button.addEventListener("click", () => toggleCaptainPlanAction(button.dataset.gamePlanAction));
   });
 
-  if (state.planGamePlacingSquad) {
-    status.textContent = `Toca el mapa para añadir el siguiente punto de ${state.planGamePlacingSquad.toUpperCase()}. Después asigna el icono que corresponda.`;
-  } else if (pendingPoint) {
-    status.textContent = `Punto añadido a ${squad.toUpperCase()}. Puedes elegir o cambiar su icono; para crear una nueva orden debe ser «Aguantar posición».`;
-  } else {
-    const progress = getActiveHoldNumber(squad);
-    status.textContent = progress.total
-      ? `${squad.toUpperCase()} · posición activa ${progress.current} de ${progress.total}. Pulsa para avanzar o mantén 2 segundos para retroceder.`
-      : `${squad.toUpperCase()} · ruta pendiente de crear y guardar con «Aguantar posición».`;
-  }
+  status.textContent = "";
 }
 
 function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
@@ -2757,7 +2749,6 @@ updateGameCaptainPlanRoute();
     if (!state.started) return;
     if (state.planGamePlacingSquad && !state.dead && !state.gameOver && state.captains?.[state.team] === state.uid) {
       const squad = state.planGamePlacingSquad;
-      state.planGamePlacingSquad = null;
       state.selectedPlanSquad = squad;
       state.planGameEditing = true;
       if (state.map) state.map.getCanvas().style.cursor = "";

@@ -632,6 +632,9 @@ body {
 .plan-history-buttons button {
   margin: 0;
   min-width: 0;
+  min-height: 34px;
+  padding-top: 5px;
+  padding-bottom: 5px;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -658,14 +661,14 @@ body {
 
 .plan-tactical-action {
   min-width: 0;
-  min-height: 78px;
+  min-height: 62px;
   margin: 0;
-  padding: 8px 4px;
+  padding: 6px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   background: #33483b;
   color: #fff;
   border: 2px solid transparent;
@@ -767,10 +770,10 @@ body {
   box-shadow: 0 1px 4px #000b;
 }
 .offscreen-icon .plan-hold-number-badge {
-  width: 20px;
-  height: 20px;
+  width: 15px;
+  height: 15px;
   box-sizing: border-box;
-  font-size: 10px;
+  font-size: 8px;
   border-width: 1.5px;
 }
 @media(max-width:380px) {
@@ -779,3 +782,8 @@ body {
 }
 
 .plan-game-squad-button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+#captain-plan-status:empty,
+#captain-plan-game-status:empty {
+  display: none;
+}
