@@ -123,6 +123,11 @@ planRedo: {
 planWriteQueues: {},
 planEditing: false,
 planDirty: false,
+planGameEditing: false,
+planGamePlacingSquad: null,
+planGamePendingPointSquad: null,
+planLongPressTimer: null,
+planSuppressNextClick: null,
   lobby: {},
   captains: {},
   squads: {},
@@ -840,6 +845,9 @@ const [infoSnap, captainsSnap, squadsSnap, plansSnap] =
 state.captainPlans = plansSnap
   ? plansSnap.val() || {}
   : {};
+for (const squad of PLAN_SQUADS) {
+  state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
+}
   state.captains = captainsSnap.val() || {};
   state.squads = squadsSnap.val() || {};
   state.gameStartedAt = Number(infoSnap.val()?.startedAt) || Date.now();
@@ -850,6 +858,10 @@ state.captainPlans = plansSnap
   const ownSnap = await get(ownRef);
   state.dead = ownSnap.exists() && ownSnap.val()?.dead === true;
   state.started = true;
+  state.planGameEditing = false;
+  state.planGamePlacingSquad = null;
+  state.planGamePendingPointSquad = null;
+  await ensureInitialCaptainPlanProgress();
   if (state.planUnsub) {
   state.planUnsub();
   state.planUnsub = null;
@@ -868,6 +880,7 @@ updateGameCaptainPlanRoute();
   $("enemy-mark-btn").disabled = state.dead;
   $("help-mark-btn").disabled = state.dead;
   updateCaptainOrderControls();
+  renderCaptainPlanGameControls();
 
   try {
     subscribeGame();
@@ -962,6 +975,24 @@ function subscribeGame() {
       const result = s.val();
       if (result) showGameResult(result);
     }, (e) => toast(`Error leyendo resultado: ${e.message}`)),
+  );
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/captainPlans/${state.team}`), (s) => {
+      state.captainPlans = s.val() || {};
+      if (!state.planGamePendingPointSquad) {
+        for (const squad of PLAN_SQUADS) {
+          state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
+        }
+      } else {
+        for (const squad of PLAN_SQUADS) {
+          if (squad !== state.planGamePendingPointSquad) {
+            state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
+          }
+        }
+      }
+      updateGameCaptainPlanRoute();
+      renderCaptainPlanGameControls();
+    }, (e) => toast(`Error leyendo los planes tácticos: ${e.message}`)),
   );
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/squads/${state.team}`), (s) => {
@@ -1527,86 +1558,84 @@ function cloneCaptainPlanPoints(points) {
   return (points || []).map(point => ({ ...point }));
 }
 
-function buildCaptainPlanFeatures(plans, squads, draftOverride = null) {
+function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode = false) {
   const features = [];
 
   for (const squad of squads) {
+    const plan = plans?.[squad] || {};
     const points = cloneCaptainPlanPoints(
       draftOverride?.squad === squad
         ? draftOverride.points
-        : getCaptainPlanPoints(plans?.[squad])
+        : getCaptainPlanPoints(plan)
     );
+    const holdPointIndexes = [];
+    let holdNumber = 0;
+    points.forEach((point, index) => {
+      if (point.action === "hold") {
+        holdNumber++;
+        holdPointIndexes.push(index);
+        point.holdNumber = holdNumber;
+      }
+    });
+
+    const activeHoldNumber = Math.max(1, Number(plan.activeHoldNumber) || 1);
+    const activeHoldPointIndex = holdPointIndexes.length
+      ? holdPointIndexes[Math.min(activeHoldNumber, holdPointIndexes.length) - 1]
+      : -1;
 
     if (points.length >= 2) {
-      // Crear tramos continuos. El tramo se vuelve discontinuo desde
-      // el punto con "stealth" hasta el siguiente punto con una instrucción.
       let runCoordinates = [];
       let runStealth = false;
+      let runPending = false;
 
       const flushRun = () => {
         if (runCoordinates.length < 2) return;
-
         features.push({
           type: "Feature",
-          properties: {
-            squad,
-            stealth: runStealth
-          },
-          geometry: {
-            type: "LineString",
-            coordinates: runCoordinates
-          }
+          properties: { squad, stealth: runStealth, pending: runPending },
+          geometry: { type: "LineString", coordinates: runCoordinates }
         });
       };
 
       for (let index = 0; index < points.length - 1; index++) {
         const point = points[index];
+        const nextStealth = point.action ? point.action === "stealth" : runStealth;
+        const nextPending = gameMode && (activeHoldPointIndex < 0 || index >= activeHoldPointIndex);
 
-        if (point.action) {
-          const nextStealth = point.action === "stealth";
-          if (runCoordinates.length && nextStealth !== runStealth) {
-            flushRun();
-            runCoordinates = [];
-          }
-          runStealth = nextStealth;
+        if (runCoordinates.length && (nextStealth !== runStealth || nextPending !== runPending)) {
+          flushRun();
+          runCoordinates = [];
         }
+        runStealth = nextStealth;
+        runPending = nextPending;
 
-        if (!runCoordinates.length) {
-          runCoordinates.push([point.lng, point.lat]);
-        }
-
+        if (!runCoordinates.length) runCoordinates.push([point.lng, point.lat]);
         const nextPoint = points[index + 1];
         runCoordinates.push([nextPoint.lng, nextPoint.lat]);
       }
-
       flushRun();
     }
 
-    // Solo los puntos que tienen una instrucción llevan un símbolo.
-    // No se dibujan puntos normales sobre la ruta.
     points.forEach(point => {
       if (!TACTICAL_ACTIONS[point.action]) return;
-
+      const actionIcon = point.action === "hold"
+        ? `captain-plan-hold-${point.holdNumber || 1}`
+        : TACTICAL_ACTIONS[point.action].icon;
       features.push({
         type: "Feature",
         properties: {
           squad,
           kind: "action",
           action: point.action,
-          actionIcon: TACTICAL_ACTIONS[point.action].icon
+          actionIcon,
+          holdNumber: point.action === "hold" ? point.holdNumber : null
         },
-        geometry: {
-          type: "Point",
-          coordinates: [point.lng, point.lat]
-        }
+        geometry: { type: "Point", coordinates: [point.lng, point.lat] }
       });
     });
   }
 
-  return {
-    type: "FeatureCollection",
-    features
-  };
+  return { type: "FeatureCollection", features };
 }
 
 const TACTICAL_ACTIONS = {
@@ -1647,17 +1676,23 @@ function registerCaptainPlanIcons(map) {
     );
   };
 
-  // Escudo sencillo: aguantar posición.
-  drawIcon("captain-plan-hold", ctx => {
-    ctx.beginPath();
-    ctx.moveTo(13, 10);
-    ctx.lineTo(51, 10);
-    ctx.lineTo(48, 34);
-    ctx.quadraticCurveTo(45, 49, 32, 57);
-    ctx.quadraticCurveTo(19, 49, 16, 34);
-    ctx.closePath();
-    ctx.stroke();
-  });
+  // Escudo numerado para las órdenes de mantener posición (1-30).
+  for (let number = 1; number <= 30; number++) {
+    drawIcon(`captain-plan-hold-${number}`, ctx => {
+      ctx.beginPath();
+      ctx.moveTo(13, 7);
+      ctx.lineTo(51, 7);
+      ctx.lineTo(48, 32);
+      ctx.quadraticCurveTo(45, 48, 32, 57);
+      ctx.quadraticCurveTo(19, 48, 16, 32);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.font = number >= 10 ? "bold 25px Arial" : "bold 30px Arial";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(number), 32, 30);
+    });
+  }
 
   // Ojo tachado: avanzar con sigilo.
   drawIcon("captain-plan-stealth", ctx => {
@@ -1731,7 +1766,7 @@ function addCaptainPlanLayers(map, prefix) {
     paint: {
       "line-color": squadColor,
       "line-width": 4,
-      "line-opacity": 0.92
+      "line-opacity": ["case", ["==", ["get", "pending"], true], 0.22, 0.92]
     }
   });
 
@@ -1753,7 +1788,7 @@ function addCaptainPlanLayers(map, prefix) {
     paint: {
       "line-color": squadColor,
       "line-width": 4,
-      "line-opacity": 0.92,
+      "line-opacity": ["case", ["==", ["get", "pending"], true], 0.22, 0.92],
       "line-dasharray": [2, 2]
     }
   });
@@ -1829,7 +1864,16 @@ function updateGameCaptainPlanRoute() {
       ? [ownSquad]
       : [];
 
-  source.setData(buildCaptainPlanFeatures(state.captainPlans, visibleSquads));
+  source.setData(buildCaptainPlanFeatures(
+    state.captainPlans,
+    visibleSquads,
+    state.planGameEditing
+      ? { squad: state.selectedPlanSquad, points: state.planDrafts[state.selectedPlanSquad] }
+      : null,
+    state.started
+  ));
+  syncCaptainPlanHoldAnchors(visibleSquads);
+  renderCaptainPlanGameControls();
 }
 
 function destroyPlanningMap() {
@@ -2004,14 +2048,49 @@ function subscribeCaptainPlans() {
 }
 
 function canEditCaptainPlan() {
-  return !!(
-    state.game &&
-    state.team &&
-    state.uid &&
-    !state.started &&
-    state.planEditing &&
+  const isCaptain = !!(
+    state.game && state.team && state.uid &&
     state.captains?.[state.team] === state.uid
   );
+  return isCaptain && (
+    (!state.started && state.planEditing) ||
+    (state.started && !state.dead && !state.gameOver)
+  );
+}
+
+function getHoldPointIndexes(points) {
+  const indexes = [];
+  (points || []).forEach((point, index) => {
+    if (point?.action === "hold") indexes.push(index);
+  });
+  return indexes;
+}
+
+async function ensureInitialCaptainPlanProgress() {
+  if (!state.game || !state.team || state.captains?.[state.team] !== state.uid) return;
+  const writes = [];
+  for (const squad of PLAN_SQUADS) {
+    const plan = state.captainPlans?.[squad];
+    const holds = getHoldPointIndexes(getCaptainPlanPoints(plan));
+    if (!holds.length) continue;
+    const current = Number(plan?.activeHoldNumber);
+    if (!Number.isInteger(current) || current < 1 || current > holds.length) {
+      const next = { ...plan, activeHoldNumber: 1, updatedAt: Date.now(), updatedBy: state.uid };
+      state.captainPlans[squad] = next;
+      writes.push(update(dbRef(`games/${state.game}/captainPlans/${state.team}/${squad}`), {
+        activeHoldNumber: 1,
+        updatedAt: next.updatedAt,
+        updatedBy: state.uid
+      }));
+    }
+  }
+  if (writes.length) {
+    try { await Promise.all(writes); }
+    catch (error) {
+      console.error("No se pudo inicializar el progreso táctico:", error);
+      toast("No se pudo inicializar el progreso de las rutas tácticas.");
+    }
+  }
 }
 
 function recordCaptainPlanHistory(squad) {
@@ -2023,52 +2102,78 @@ function recordCaptainPlanHistory(squad) {
 }
 
 async function persistCaptainPlan(squad) {
-  if (!canEditCaptainPlan()) return;
+  if (!canEditCaptainPlan()) return false;
 
   const points = cloneCaptainPlanPoints(state.planDrafts[squad]);
-  const planRef = dbRef(
-    `games/${state.game}/captainPlans/${state.team}/${squad}`
-  );
-
-  let payload = null;
-  if (points.length) {
-    payload = {
-      points,
-      updatedAt: Date.now(),
-      updatedBy: state.uid
-    };
-    state.captainPlans[squad] = payload;
-  } else {
-    delete state.captainPlans[squad];
+  const holdCount = points.filter(point => point.action === "hold").length;
+  if (points.length && !holdCount) {
+    const message = `No se puede guardar la ruta ${squad.toUpperCase()} sin al menos un icono de «Aguantar posición».`;
+    const status = $("captain-plan-status");
+    if (status && !state.started) status.textContent = message;
+    const gameStatus = $("captain-plan-game-status");
+    if (gameStatus && state.started) gameStatus.textContent = message;
+    toast(message);
+    updatePlanningMapRoutes();
+    updateGameCaptainPlanRoute();
+    return false;
   }
+
+  const planRef = dbRef(`games/${state.game}/captainPlans/${state.team}/${squad}`);
+  if (!points.length) {
+    delete state.captainPlans[squad];
+    updatePlanningMapRoutes();
+    updateGameCaptainPlanRoute();
+    const queuedDelete = state.planWriteQueues[squad] || Promise.resolve();
+    const nextDelete = queuedDelete.catch(() => {}).then(() => remove(planRef));
+    state.planWriteQueues[squad] = nextDelete;
+    await nextDelete;
+    const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
+    if (status) status.textContent = `Plan ${squad.toUpperCase()} eliminado.`;
+    return true;
+  }
+
+  const previousPlan = state.captainPlans[squad] || {};
+  const payload = {
+    points,
+    updatedAt: Date.now(),
+    updatedBy: state.uid
+  };
+  const existingProgress = Number(previousPlan.activeHoldNumber);
+  if (state.started) {
+    payload.activeHoldNumber = Number.isInteger(existingProgress) && existingProgress >= 1
+      ? Math.min(existingProgress, holdCount)
+      : 1;
+  } else if (Number.isInteger(existingProgress) && existingProgress >= 1) {
+    payload.activeHoldNumber = Math.min(existingProgress, holdCount);
+  }
+  state.captainPlans[squad] = payload;
 
   updatePlanningMapRoutes();
   updateGameCaptainPlanRoute();
 
   const queued = state.planWriteQueues[squad] || Promise.resolve();
-  const nextWrite = queued
-    .catch(() => {})
-    .then(() => payload ? set(planRef, payload) : remove(planRef));
-
+  const nextWrite = queued.catch(() => {}).then(() => set(planRef, payload));
   state.planWriteQueues[squad] = nextWrite;
 
   try {
     await nextWrite;
-    $("captain-plan-status").textContent =
-      `Plan ${squad.toUpperCase()} guardado automáticamente.`;
+    const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
+    if (status) status.textContent = `Plan ${squad.toUpperCase()} guardado automáticamente.`;
+    return true;
   } catch (error) {
     console.error("Error guardando el plan táctico:", error);
-    $("captain-plan-status").textContent =
-      `No se pudo guardar ${squad.toUpperCase()}: ${error.message}`;
+    const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
+    if (status) status.textContent = `No se pudo guardar ${squad.toUpperCase()}: ${error.message}`;
     toast("No se pudo guardar el cambio táctico.");
     throw error;
   }
 }
 
-async function addCaptainPlanPoint(lngLat) {
+async function addCaptainPlanPoint(lngLat, requestedSquad = null) {
   if (!canEditCaptainPlan()) return;
 
-  const squad = state.selectedPlanSquad;
+  const squad = requestedSquad || state.selectedPlanSquad;
+  state.selectedPlanSquad = squad;
   const points = state.planDrafts[squad] || [];
 
   if (points.length >= 30) {
@@ -2079,9 +2184,12 @@ async function addCaptainPlanPoint(lngLat) {
   recordCaptainPlanHistory(squad);
   points.push({ lat: lngLat.lat, lng: lngLat.lng });
   state.planDrafts[squad] = points;
+  if (state.started) state.planGamePendingPointSquad = squad;
 
   updatePlanningMapRoutes();
-  renderCaptainPlanEditor();
+  updateGameCaptainPlanRoute();
+  if (state.started) renderCaptainPlanGameControls();
+  else renderCaptainPlanEditor();
   await persistCaptainPlan(squad);
 }
 
@@ -2092,13 +2200,24 @@ async function undoCaptainPlan() {
   const previous = state.planUndo[squad].pop();
   if (!previous) return;
 
-  state.planRedo[squad].push(
-    cloneCaptainPlanPoints(state.planDrafts[squad])
-  );
+  const currentPoints = cloneCaptainPlanPoints(state.planDrafts[squad]);
+  state.planRedo[squad].push(currentPoints);
   state.planDrafts[squad] = cloneCaptainPlanPoints(previous);
 
+  if (state.started) {
+    const currentLast = currentPoints[currentPoints.length - 1];
+    const previousLast = state.planDrafts[squad][state.planDrafts[squad].length - 1];
+    const wasPending = state.planGamePendingPointSquad === squad;
+    const undidHoldAssignment = currentPoints.length === state.planDrafts[squad].length &&
+      currentLast?.action === "hold" && previousLast?.action !== "hold";
+    if (wasPending || undidHoldAssignment) {
+      state.planGamePendingPointSquad = state.planDrafts[squad].length && previousLast?.action !== "hold" ? squad : null;
+    }
+  }
   updatePlanningMapRoutes();
-  renderCaptainPlanEditor();
+  updateGameCaptainPlanRoute();
+  if (state.started) renderCaptainPlanGameControls();
+  else renderCaptainPlanEditor();
   await persistCaptainPlan(squad);
 }
 
@@ -2109,13 +2228,25 @@ async function redoCaptainPlan() {
   const next = state.planRedo[squad].pop();
   if (!next) return;
 
-  state.planUndo[squad].push(
-    cloneCaptainPlanPoints(state.planDrafts[squad])
-  );
+  const currentPoints = cloneCaptainPlanPoints(state.planDrafts[squad]);
+  state.planUndo[squad].push(currentPoints);
   state.planDrafts[squad] = cloneCaptainPlanPoints(next);
 
+  if (state.started) {
+    const currentLast = currentPoints[currentPoints.length - 1];
+    const nextLast = state.planDrafts[squad][state.planDrafts[squad].length - 1];
+    const wasPending = state.planGamePendingPointSquad === squad;
+    const redidPointAddition = state.planDrafts[squad].length > currentPoints.length && nextLast?.action !== "hold";
+    const redidNonHoldAssignment = currentPoints.length === state.planDrafts[squad].length &&
+      currentLast?.action !== "hold" && nextLast?.action !== "hold";
+    if (wasPending || redidPointAddition || redidNonHoldAssignment) {
+      state.planGamePendingPointSquad = state.planDrafts[squad].length && nextLast?.action !== "hold" ? squad : null;
+    }
+  }
   updatePlanningMapRoutes();
-  renderCaptainPlanEditor();
+  updateGameCaptainPlanRoute();
+  if (state.started) renderCaptainPlanGameControls();
+  else renderCaptainPlanEditor();
   await persistCaptainPlan(squad);
 }
 
@@ -2125,6 +2256,11 @@ async function toggleCaptainPlanAction(action) {
 
   const squad = state.selectedPlanSquad;
   const points = state.planDrafts[squad] || [];
+
+  if (state.started && state.planGamePendingPointSquad !== squad) {
+    toast("Primero añade un nuevo punto al final de la ruta.");
+    return;
+  }
 
   if (!points.length) {
     toast("Añade primero un punto al recorrido.");
@@ -2142,8 +2278,13 @@ async function toggleCaptainPlanAction(action) {
     lastPoint.action = action;
   }
 
+  if (state.started) {
+    state.planGamePendingPointSquad = lastPoint.action === "hold" ? null : squad;
+  }
   updatePlanningMapRoutes();
-  renderCaptainPlanEditor();
+  updateGameCaptainPlanRoute();
+  if (state.started) renderCaptainPlanGameControls();
+  else renderCaptainPlanEditor();
   await persistCaptainPlan(squad);
 }
 
@@ -2241,11 +2382,12 @@ function renderCaptainPlanEditor() {
   `).join("");
 
   controls.innerHTML = `
+    ${historyButtons}
     <div class="plan-squad-tabs">${tabs}</div>
     <p class="muted plan-editor-hint">
       Pulsa el mapa para añadir puntos. Las instrucciones se colocan en el último punto.
+      Cada ruta necesita al menos un icono «Aguantar posición» para guardarse.
     </p>
-    ${historyButtons}
     <div class="plan-tactical-actions">${actionButtons}</div>
   `;
 
@@ -2256,8 +2398,10 @@ function renderCaptainPlanEditor() {
       if (nextSquad === state.selectedPlanSquad && state.planEditing) return;
 
       state.selectedPlanSquad = nextSquad;
-      state.planDrafts[nextSquad] =
-        getCaptainPlanPoints(state.captainPlans[nextSquad]);
+      if (!state.planEditing) {
+        state.planDrafts[nextSquad] =
+          getCaptainPlanPoints(state.captainPlans[nextSquad]);
+      }
       state.planEditing = true;
 
       if (state.planningMap) {
@@ -2285,9 +2429,206 @@ function renderCaptainPlanEditor() {
     });
   });
 
+  const hasHoldPosition = points.some(point => point.action === "hold");
   status.textContent = points.length
-    ? `Plan ${squad.toUpperCase()} · ${points.length} puntos · guardado automático`
+    ? hasHoldPosition
+      ? `Plan ${squad.toUpperCase()} · ${points.length} puntos · guardado automático`
+      : `Plan ${squad.toUpperCase()} · falta «Aguantar posición»; los cambios aún no se han guardado.`
     : `Plan ${squad.toUpperCase()} · pulsa el mapa para empezar`;
+}
+
+function getActiveHoldNumber(squad) {
+  const plan = state.captainPlans?.[squad] || {};
+  const total = getHoldPointIndexes(getCaptainPlanPoints(plan)).length;
+  if (!total) return { current: 0, total: 0 };
+  const current = Math.max(1, Math.min(total, Number(plan.activeHoldNumber) || 1));
+  return { current, total };
+}
+
+async function setCaptainPlanProgress(squad, nextNumber) {
+  if (state.captains?.[state.team] !== state.uid) return;
+  const plan = state.captainPlans?.[squad];
+  if (!plan) return;
+  const total = getHoldPointIndexes(getCaptainPlanPoints(plan)).length;
+  if (!total) return;
+  const previous = getActiveHoldNumber(squad).current;
+  const next = Math.max(1, Math.min(total, nextNumber));
+  if (next === previous) {
+    renderCaptainPlanGameControls();
+    return;
+  }
+  state.captainPlans[squad] = { ...plan, activeHoldNumber: next };
+  updateGameCaptainPlanRoute();
+  try {
+    const progressRef = dbRef(`games/${state.game}/captainPlans/${state.team}/${squad}`);
+    const queued = state.planWriteQueues[squad] || Promise.resolve();
+    const nextWrite = queued.catch(() => {}).then(() => update(progressRef, {
+      activeHoldNumber: next,
+      updatedAt: Date.now(),
+      updatedBy: state.uid
+    }));
+    state.planWriteQueues[squad] = nextWrite;
+    await nextWrite;
+    const status = $("captain-plan-game-status");
+    if (status) status.textContent = `${squad.toUpperCase()} · orden ${next} de ${total} activada.`;
+  } catch (error) {
+    state.captainPlans[squad] = { ...state.captainPlans[squad], activeHoldNumber: previous };
+    updateGameCaptainPlanRoute();
+    toast(`No se pudo actualizar la orden de ${squad.toUpperCase()}: ${error.message}`);
+  }
+  renderCaptainPlanGameControls();
+}
+
+function handleCaptainPlanSquadClick(squad) {
+  if (!state.started || state.dead || state.gameOver || state.captains?.[state.team] !== state.uid) return;
+  state.planGameEditing = true;
+  state.selectedPlanSquad = squad;
+  state.planGamePlacingSquad = null;
+  if (state.map) state.map.getCanvas().style.cursor = "";
+  const { current, total } = getActiveHoldNumber(squad);
+  if (!total || current >= total) {
+    state.planGamePlacingSquad = squad;
+    state.planGamePendingPointSquad = null;
+    state.placingEnemy = false;
+    state.placingOrder = false;
+    selectUniqueButton(null);
+    if (state.map) state.map.getCanvas().style.cursor = "crosshair";
+    renderCaptainPlanGameControls();
+    toast(total
+      ? `${squad.toUpperCase()} ha llegado a su última posición. Toca el mapa para añadir el siguiente destino.`
+      : `${squad.toUpperCase()} no tiene posiciones guardadas. Toca el mapa para crear su ruta.`);
+    return;
+  }
+  state.planGamePlacingSquad = null;
+  setCaptainPlanProgress(squad, current + 1);
+}
+
+function retreatCaptainPlanSquad(squad) {
+  if (!state.started || state.dead || state.gameOver || state.captains?.[state.team] !== state.uid) return;
+  state.planGameEditing = true;
+  state.selectedPlanSquad = squad;
+  const { current } = getActiveHoldNumber(squad);
+  if (current > 1) setCaptainPlanProgress(squad, current - 1);
+  else {
+    toast(`${squad.toUpperCase()} ya está en su primera posición.`);
+    renderCaptainPlanGameControls();
+  }
+}
+
+function renderCaptainPlanGameControls() {
+  const section = $("captain-plan-game-controls");
+  const editor = $("captain-plan-game-editor");
+  const status = $("captain-plan-game-status");
+  if (!section || !editor || !status) return;
+  const isCaptain = state.started && state.captains?.[state.team] === state.uid;
+  const canCommand = isCaptain && !state.dead && !state.gameOver;
+  section.classList.toggle("hidden", !canCommand);
+  if (!canCommand) {
+    editor.innerHTML = "";
+    return;
+  }
+
+  const squad = PLAN_SQUADS.includes(state.selectedPlanSquad) ? state.selectedPlanSquad : "alfa";
+  const points = state.planDrafts[squad] || getCaptainPlanPoints(state.captainPlans[squad]);
+  const pendingPoint = state.planGamePendingPointSquad === squad && points.length > 0;
+  const undoDisabled = !state.planUndo[squad]?.length;
+  const redoDisabled = !state.planRedo[squad]?.length;
+  const historyButtons = `
+    <div class="plan-history-buttons">
+      <button type="button" class="quiet" data-game-plan-history="undo" ${undoDisabled ? "disabled" : ""}><span aria-hidden="true">↶</span> Volver</button>
+      <button type="button" class="quiet" data-game-plan-history="redo" ${redoDisabled ? "disabled" : ""}><span aria-hidden="true">↷</span> Adelante</button>
+    </div>`;
+  const squadButtons = PLAN_SQUADS.map(value => {
+    const progress = getActiveHoldNumber(value);
+    const placing = state.planGamePlacingSquad === value;
+    return `<button type="button" class="plan-game-squad-button squad-${value} ${value === squad ? "active" : ""} ${placing ? "placing" : ""}" data-game-plan-squad="${value}" aria-pressed="${value === squad ? "true" : "false"}">
+      ${squadBadgeSvg(value)}<span>${value[0].toUpperCase()+value.slice(1)}</span><small>${progress.total ? `${progress.current}/${progress.total}` : "Sin ruta"}</small>
+    </button>`;
+  }).join("");
+  const lastAction = points.length ? points[points.length - 1].action || "" : "";
+  const actionButtons = Object.entries(TACTICAL_ACTIONS).map(([key, item]) => `
+    <button type="button" class="plan-tactical-action ${lastAction === key ? "active" : ""}" data-game-plan-action="${key}" ${pendingPoint ? "" : "disabled"} title="${item.label}">
+      ${tacticalActionSvg(key)}<span>${item.label}</span>
+    </button>`).join("");
+
+  editor.innerHTML = `${historyButtons}<div class="plan-game-squad-buttons">${squadButtons}</div><div class="plan-tactical-actions">${actionButtons}</div>`;
+  editor.querySelectorAll("[data-game-plan-squad]").forEach(button => {
+    const targetSquad = button.dataset.gamePlanSquad;
+    button.addEventListener("pointerdown", () => {
+      clearTimeout(state.planLongPressTimer);
+      state.planLongPressTimer = setTimeout(() => {
+        state.planLongPressTimer = null;
+        state.planSuppressNextClick = targetSquad;
+        setTimeout(() => {
+          if (state.planSuppressNextClick === targetSquad) state.planSuppressNextClick = null;
+        }, 700);
+        retreatCaptainPlanSquad(targetSquad);
+      }, 2000);
+    });
+    const clearLongPress = () => {
+      if (state.planLongPressTimer) clearTimeout(state.planLongPressTimer);
+      state.planLongPressTimer = null;
+    };
+    button.addEventListener("pointerup", clearLongPress);
+    button.addEventListener("pointercancel", clearLongPress);
+    button.addEventListener("pointerleave", clearLongPress);
+    button.addEventListener("click", () => {
+      if (state.planSuppressNextClick === targetSquad) {
+        state.planSuppressNextClick = null;
+        return;
+      }
+      handleCaptainPlanSquadClick(targetSquad);
+    });
+    button.addEventListener("contextmenu", event => event.preventDefault());
+  });
+  editor.querySelectorAll("[data-game-plan-history]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (button.dataset.gamePlanHistory === "undo") undoCaptainPlan();
+      else redoCaptainPlan();
+    });
+  });
+  editor.querySelectorAll("[data-game-plan-action]").forEach(button => {
+    button.addEventListener("click", () => toggleCaptainPlanAction(button.dataset.gamePlanAction));
+  });
+
+  if (state.planGamePlacingSquad) {
+    status.textContent = `Toca el mapa para añadir el siguiente punto de ${state.planGamePlacingSquad.toUpperCase()}. Después asigna el icono que corresponda.`;
+  } else if (pendingPoint) {
+    status.textContent = `Punto añadido a ${squad.toUpperCase()}. Puedes elegir o cambiar su icono; para crear una nueva orden debe ser «Aguantar posición».`;
+  } else {
+    const progress = getActiveHoldNumber(squad);
+    status.textContent = progress.total
+      ? `${squad.toUpperCase()} · posición activa ${progress.current} de ${progress.total}. Pulsa para avanzar o mantén 2 segundos para retroceder.`
+      : `${squad.toUpperCase()} · ruta pendiente de crear y guardar con «Aguantar posición».`;
+  }
+}
+
+function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
+  if (!state.map || !state.started || !state.map.getSource("game-plan-source")) return;
+  const wanted = new Set();
+  for (const squad of visibleSquads) {
+    let number = 0;
+    const points = state.planGameEditing && squad === state.selectedPlanSquad
+      ? cloneCaptainPlanPoints(state.planDrafts[squad])
+      : getCaptainPlanPoints(state.captainPlans?.[squad]);
+    for (const point of points) {
+      if (point.action !== "hold") continue;
+      number++;
+      const id = `captain-plan-hold-${squad}-${number}`;
+      wanted.add(id);
+      addOrUpdateMarker(id, {
+        lat: point.lat,
+        lng: point.lng,
+        kind: "plan-hold-anchor",
+        squad,
+        number,
+        color: SQUAD_COLORS[squad]
+      });
+    }
+  }
+  for (const id of [...state.markers.keys()]) {
+    if (id.startsWith("captain-plan-hold-") && !wanted.has(id)) removeMarker(id);
+  }
 }
 
 function makeMap() {
@@ -2406,6 +2747,16 @@ updateGameCaptainPlanRoute();
   });
   state.map.on("click", (e) => {
     if (!state.started) return;
+    if (state.planGamePlacingSquad && !state.dead && !state.gameOver && state.captains?.[state.team] === state.uid) {
+      const squad = state.planGamePlacingSquad;
+      state.planGamePlacingSquad = null;
+      state.selectedPlanSquad = squad;
+      state.planGameEditing = true;
+      if (state.map) state.map.getCanvas().style.cursor = "";
+      addCaptainPlanPoint(e.lngLat, squad).catch(error => console.error("No se pudo añadir el punto táctico:", error));
+      renderCaptainPlanGameControls();
+      return;
+    }
     state.mapClick = [e.lngLat.lng, e.lngLat.lat];
     if (state.placingOrder) {
       state.placingOrder = false;
@@ -2458,6 +2809,7 @@ function addOrUpdateMarker(id, p) {
   p.kind === "grave" ? "grave-marker" :
   p.kind === "help" ? "team-mark-marker" :
   p.kind === "order" ? "order-marker" :
+  p.kind === "plan-hold-anchor" ? "plan-hold-anchor-marker" :
   isOwnPlayer ? "player-marker own-player-marker" :
   "player-marker"
 }`;
@@ -2472,6 +2824,11 @@ function addOrUpdateMarker(id, p) {
 if (p.kind === "order") {
   el.innerHTML = squadBadgeSvg(p.squad);
 }
+    if (p.kind === "plan-hold-anchor") {
+      el.innerHTML = `<span class="plan-hold-number-badge" style="--plan-hold-color:${p.color}">${p.number}</span>`;
+      el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
+      el.style.opacity = "0";
+    }
     if (p.kind === "grave") el.textContent = "🪦";
     if (isOwnPlayer) {
   el.innerHTML = `
@@ -2510,6 +2867,10 @@ if (isOwnPlayer) {
 } else if (p.kind === "order") {
   el.innerHTML = squadBadgeSvg(p.squad);
   el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
+} else if (p.kind === "plan-hold-anchor") {
+  el.innerHTML = `<span class="plan-hold-number-badge" style="--plan-hold-color:${p.color}">${p.number}</span>`;
+  el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
+  el.style.opacity = "0";
 } else if (p.kind === "enemy") {
   el.innerHTML = ENEMY_ICON;
   el.title = "Enemigo";
@@ -2554,9 +2915,10 @@ const candidates = [];
     const isOwnPosition = id === `player-${state.uid}`;
     const isSquadOrder =
       id.startsWith(`captain-order-${state.team}-`);
+    const isPlanHoldAnchor = id.startsWith("captain-plan-hold-");
 
-    // Solo posición propia y órdenes que este jugador puede ver.
-    if (!isOwnPosition && !isSquadOrder) continue;
+    // Posición propia, órdenes visibles y posiciones tácticas numeradas.
+    if (!isOwnPosition && !isSquadOrder && !isPlanHoldAnchor) continue;
 
 const position = marker.getLngLat();
 const point = state.map.project(position);
@@ -2588,7 +2950,7 @@ const visibleRatio =
 const largeMarkerVisible = visibleRatio >= 0.20;
 
 // Nunca mostrar el grande y la miniatura simultáneamente.
-originalElement.style.opacity = largeMarkerVisible ? "" : "0";
+originalElement.style.opacity = isPlanHoldAnchor ? "0" : (largeMarkerVisible ? "" : "0");
 
 if (largeMarkerVisible) continue;
 
@@ -2697,10 +3059,7 @@ function selectUniqueButton(id) {
   const allButtons = [
     "locate-btn",
     "help-mark-btn",
-    "enemy-mark-btn",
-    "captain-order-alfa-btn",
-    "captain-order-beta-btn",
-    "captain-order-charlie-btn"
+    "enemy-mark-btn"
   ];
 
   allButtons.forEach(buttonId => {
@@ -2809,6 +3168,9 @@ async function checkGameWinner(teamStatus) {
 
 function showGameResult(result) {
   state.gameOver = true;
+  state.planGamePlacingSquad = null;
+  if (state.map) state.map.getCanvas().style.cursor = "";
+  renderCaptainPlanGameControls();
   if (state.watchId !== null) {
     navigator.geolocation.clearWatch(state.watchId);
     state.watchId = null;
@@ -2816,7 +3178,7 @@ function showGameResult(result) {
   state.currentLocation = null;
   state.placingEnemy = false;
   state.placingOrder = false;
-  ["leave-btn", "enemy-mark-btn", "help-mark-btn", "captain-order-alfa-btn", "captain-order-beta-btn", "captain-order-charlie-btn"].forEach((id) => { if ($(id)) $(id).disabled = true; });
+  ["leave-btn", "enemy-mark-btn", "help-mark-btn"].forEach((id) => { if ($(id)) $(id).disabled = true; });
   if (state.gameResultShown) return;
   state.gameResultShown = true;
   const winner = result.winnerTeam === "draw" ? "EMPATE" : `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "Navy SEALs" : "Army Rangers"}!`;
@@ -2867,7 +3229,10 @@ async function confirmDeath() {
     state.currentLocation = null;
     state.placingEnemy = false;
     state.placingOrder = false;
+    state.planGamePlacingSquad = null;
+    if (state.map) state.map.getCanvas().style.cursor = "";
     updateCaptainOrderControls();
+    renderCaptainPlanGameControls();
     if (state.watchId !== null) {
       navigator.geolocation.clearWatch(state.watchId);
       state.watchId = null;
@@ -2907,6 +3272,11 @@ if (state.planUnsub) {
 }
 
 destroyPlanningMap();
+state.planGameEditing = false;
+state.planGamePlacingSquad = null;
+state.planGamePendingPointSquad = null;
+clearTimeout(state.planLongPressTimer);
+state.planLongPressTimer = null;
 state.captainPlans = {};
   if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
   if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
@@ -3477,9 +3847,7 @@ $("admin-join-red-btn").addEventListener("click", () => chooseAdminTeam("red"));
 $("admin-join-blue-btn").addEventListener("click", () => chooseAdminTeam("blue"));
 $("admin-enter-lobby-btn").addEventListener("click", enterAdminLobby);
 $("captain-confirm-start-btn").addEventListener("click", confirmCaptainStart);
-$("captain-order-alfa-btn").addEventListener("click", () => armCaptainOrder("alfa"));
-$("captain-order-beta-btn").addEventListener("click", () => armCaptainOrder("beta"));
-$("captain-order-charlie-btn").addEventListener("click", () => armCaptainOrder("charlie"));
+// Los controles Alfa/Beta/Charlie de la partida ahora gestionan el progreso de captainPlans.
 $("enemy-mark-btn").addEventListener("click", armEnemyMark);
 $("help-mark-btn").addEventListener("click", markHelp);
 $("locate-btn").addEventListener("click", () => {
