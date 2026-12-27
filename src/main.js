@@ -147,6 +147,7 @@ planSuppressNextClick: null,
   gameOver: false,
   gameStartedAt: 0,
   gameResultShown: false,
+  captainDeathAlertDismissed: false,
 };
 const SQUAD_COLORS = { alfa: "#4f9d69", beta: "#c7a747", charlie: "#8b6bb1" };
 const SQUAD_DARK_COLORS = { alfa: "#244b32", beta: "#66551f", charlie: "#443258" };
@@ -1050,10 +1051,11 @@ function subscribeGame() {
   }
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/teamPlayers/${state.team}`), (s) => {
-      state.teamPlayerData = s.val() || {};
-      renderTeamPlayerMarkers();
-      updateSquadAliveBanner();
-      refreshHoldAnchorAcknowledgements();
+state.teamPlayerData = s.val() || {};
+renderTeamPlayerMarkers();
+updateSquadAliveBanner();
+updateCaptainDeathAlert();
+refreshHoldAnchorAcknowledgements();
     }),
   );
   // Las marcas se consultan únicamente en la rama del equipo del jugador.
@@ -1613,21 +1615,31 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
       : -1;
 
     if (points.length >= 2) {
-      let runCoordinates = [];
-      let runStealth = false;
-      let runPending = false;
+let runCoordinates = [];
+let runStealth = false;
+let runPending = false;
+let runPast = false;
       const previousHoldPointIndex = activeHoldNumber > 1
         ? (holdPointIndexes[activeHoldNumber - 2] ?? -1)
         : -1;
 
-      const flushRun = () => {
-        if (runCoordinates.length < 2) return;
-        features.push({
-          type: "Feature",
-          properties: { squad, stealth: runStealth, pending: runPending },
-          geometry: { type: "LineString", coordinates: runCoordinates }
-        });
-      };
+const flushRun = () => {
+  if (runCoordinates.length < 2) return;
+
+  features.push({
+    type: "Feature",
+    properties: {
+      squad,
+      stealth: runStealth,
+      pending: runPending,
+      past: runPast
+    },
+    geometry: {
+      type: "LineString",
+      coordinates: runCoordinates
+    }
+  });
+};
 
       for (let index = 0; index < points.length - 1; index++) {
         const point = points[index];
@@ -1638,13 +1650,22 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
         const isCurrentSegment = activeHoldPointIndex >= 0 &&
           index >= previousHoldPointIndex && index < activeHoldPointIndex;
         const nextPending = gameMode && !isCurrentSegment;
+const nextPast = gameMode && index < previousHoldPointIndex;
 
-        if (runCoordinates.length && (nextStealth !== runStealth || nextPending !== runPending)) {
+      if (
+  runCoordinates.length &&
+  (
+    nextStealth !== runStealth ||
+    nextPending !== runPending ||
+    nextPast !== runPast
+  )
+) {
           flushRun();
           runCoordinates = [];
         }
         runStealth = nextStealth;
         runPending = nextPending;
+        runPast = nextPast;
 
         if (!runCoordinates.length) runCoordinates.push([point.lng, point.lat]);
         const nextPoint = points[index + 1];
@@ -1823,7 +1844,12 @@ function addCaptainPlanLayers(map, prefix) {
     paint: {
       "line-color": squadColor,
       "line-width": 4,
-      "line-opacity": ["case", ["==", ["get", "pending"], true], 0.14, 0.78]
+ "line-opacity": [
+  "case",
+  ["==", ["get", "past"], true], 0,
+  ["==", ["get", "pending"], true], 0.14,
+  0.78
+],
     }
   });
 
@@ -1845,7 +1871,12 @@ function addCaptainPlanLayers(map, prefix) {
     paint: {
       "line-color": squadColor,
       "line-width": 4,
-      "line-opacity": ["case", ["==", ["get", "pending"], true], 0.14, 0.78],
+"line-opacity": [
+  "case",
+  ["==", ["get", "past"], true], 0,
+  ["==", ["get", "pending"], true], 0.14,
+  0.78
+],
       "line-dasharray": [2, 2]
     }
   });
@@ -2752,20 +2783,86 @@ function ensureSquadAliveBanner() {
   banner.innerHTML = `<span class="squad-alive-banner-content"></span>`;
   container.appendChild(banner);
 }
+function updateCaptainDeathAlert() {
+  const container = state.map?.getContainer();
+  if (!container) return;
 
+  const captainUid = state.captains?.[state.team];
+  if (!captainUid || captainUid === state.uid) return;
+
+  const captain = state.teamPlayerData?.[captainUid];
+  const isDead = captain?.dead === true;
+
+  let alert = container.querySelector(".captain-death-alert");
+
+  if (!isDead) {
+    state.captainDeathAlertDismissed = false;
+    alert?.remove();
+    return;
+  }
+
+  if (state.captainDeathAlertDismissed || alert) return;
+
+  alert = document.createElement("div");
+  alert.className = "captain-death-alert";
+  alert.textContent = "⚠ EL CAPITÁN HA SIDO ELIMINADO · PULSA PARA CERRAR";
+
+  Object.assign(alert.style, {
+    position: "absolute",
+    zIndex: "1000",
+    top: "50%",
+    left: "50%",
+    transform: "translate(-50%, -50%)",
+    width: "85%",
+    padding: "18px",
+    background: "#761d1d",
+    color: "#ffffff",
+    border: "2px solid #ff5555",
+    borderRadius: "10px",
+    textAlign: "center",
+    fontWeight: "bold",
+    cursor: "pointer",
+    boxShadow: "0 4px 20px #0009"
+  });
+
+  alert.addEventListener("click", () => {
+    state.captainDeathAlertDismissed = true;
+    alert.remove();
+  });
+
+  container.appendChild(alert);
+}
 function updateSquadAliveBanner() {
   const container = state.map?.getContainer() || $("map");
   if (!container) return;
+
   ensureSquadAliveBanner();
+
   const target = container.querySelector(".squad-alive-banner-content");
   if (!target) return;
-  const roster = state.squads || {}, players = state.teamPlayerData || {};
-  target.innerHTML = PLAN_SQUADS.map(squad => {
+
+  const roster = state.squads || {};
+  const players = state.teamPlayerData || {};
+  const captainUid = state.captains?.[state.team];
+  const captainDead = captainUid && players[captainUid]?.dead === true;
+
+  const squadCounts = PLAN_SQUADS.map(squad => {
     const members = Object.keys(roster).filter(uid => squadFor(uid) === squad);
     const total = members.length;
     const alive = members.filter(uid => players[uid]?.dead !== true).length;
-    return `<span class="squad-alive-count squad-${squad}"><b>${squad.toUpperCase()}</b> ${alive}/${total}</span>`;
+
+    return `<span class="squad-alive-count squad-${squad}">
+      <b>${squad.toUpperCase()}</b> ${alive}/${total}
+    </span>`;
   }).join(`<i aria-hidden="true">·</i>`);
+
+  const captainStatus = captainUid
+    ? `<span class="captain-banner-status" style="color:${captainDead ? "#ff5555" : "#7ee09b"}">
+        CAPITÁN ${captainDead ? "ELIMINADO" : "VIVO"}
+      </span>`
+    : "";
+
+  target.innerHTML = squadCounts + captainStatus;
 }
 
 function isHoldPointAcknowledged(squad, number, point) {
@@ -2861,7 +2958,21 @@ function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
   }
   refreshHoldAnchorAcknowledgements();
 }
+function cancelMapIdleRouteZoom() {
+  if (state.mapFollowResumeTimer) {
+    clearTimeout(state.mapFollowResumeTimer);
+  }
+  state.mapFollowResumeTimer = null;
+}
 
+function scheduleMapIdleRouteZoom() {
+  cancelMapIdleRouteZoom();
+
+  state.mapFollowResumeTimer = setTimeout(() => {
+    state.mapFollowResumeTimer = null;
+    fitMapToVisibleCaptainPlans(true);
+  }, 5000);
+}
 function makeMap() {
   state.map = new maplibregl.Map({
     container: "map",
@@ -2885,11 +2996,20 @@ function makeMap() {
   });
 
 
-  state.map.on("dragstart", () => {
-    state.mapFollowing = false;
-    if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
-    state.mapFollowResumeTimer = null;
-  });
+state.map.on("dragstart", () => {
+  state.mapFollowing = false;
+  cancelMapIdleRouteZoom();
+});
+
+state.map.on("dragend", scheduleMapIdleRouteZoom);
+state.map.on("zoomend", scheduleMapIdleRouteZoom);
+state.map.on("rotateend", scheduleMapIdleRouteZoom);
+state.map.on("pitchend", scheduleMapIdleRouteZoom);
+
+const mapCanvas = state.map.getCanvas();
+mapCanvas.addEventListener("pointerdown", cancelMapIdleRouteZoom);
+mapCanvas.addEventListener("pointerup", scheduleMapIdleRouteZoom);
+mapCanvas.addEventListener("wheel", scheduleMapIdleRouteZoom, { passive: true });
   state.map.on("move", updateOffscreenIndicators);
 state.map.on("resize", updateOffscreenIndicators);
   state.map.on("rotate", updateOwnHeadingMarker);
