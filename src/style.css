@@ -845,3 +845,13 @@ body {
   0%, 100% { transform: scale(1); filter: brightness(1); box-shadow: 0 1px 4px #000b; }
   50% { transform: scale(1.2); filter: brightness(1.8); box-shadow: 0 0 0 7px #f4df3980, 0 2px 8px #000b; }
 }
+
+
+/* Reducir un 20 % la altura de los controles del mapa */
+#locate-btn,
+#last-position-btn,
+#visible-members-btn {
+  min-height: 0 !important;
+  padding-top: 0.8em !important;
+  padding-bottom: 0.8em !important;
+}
