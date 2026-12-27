@@ -2785,9 +2785,11 @@ function refreshHoldAnchorAcknowledgements() {
     if (!el) continue;
     const squad = el.dataset.holdSquad, number = Number(el.dataset.holdNumber);
     const point = { lat: Number(el.dataset.holdLat), lng: Number(el.dataset.holdLng) };
-    const acknowledged = isHoldPointAcknowledged(squad, number, point);
+    const active = el.dataset.inactive !== "true";
+    const acknowledged = active && isHoldPointAcknowledged(squad, number, point);
+    el.classList.toggle("hold-anchor-active", active);
     el.classList.toggle("hold-anchor-acknowledged", acknowledged);
-    el.classList.toggle("hold-anchor-awaiting", !acknowledged);
+    el.classList.toggle("hold-anchor-awaiting", active && !acknowledged);
   }
 }
 
@@ -2804,6 +2806,7 @@ function bindHoldMarkerPress(element) {
   const cancel = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null; };
   element.addEventListener("pointerdown", event => {
     const squad = element.dataset.holdSquad;
+    if (element.dataset.inactive === "true") return;
     if (!state.uid || squadFor(state.uid) !== squad || state.dead || !state.started) return;
     event.preventDefault();
     event.stopPropagation();
@@ -3068,7 +3071,7 @@ if (p.kind === "order") {
       el.dataset.holdLat = String(p.lat);
       el.dataset.holdLng = String(p.lng);
       el.style.opacity = "1";
-      el.style.pointerEvents = "auto";
+      el.style.pointerEvents = p.active ? "auto" : "none";
       bindHoldMarkerPress(el);
     }
     if (p.kind === "grave") el.textContent = "🪦";
@@ -3118,7 +3121,7 @@ if (isOwnPlayer) {
   el.dataset.holdLat = String(p.lat);
   el.dataset.holdLng = String(p.lng);
   el.style.opacity = "1";
-  el.style.pointerEvents = "auto";
+  el.style.pointerEvents = p.active ? "auto" : "none";
   bindHoldMarkerPress(el);
 } else if (p.kind === "enemy") {
   el.innerHTML = ENEMY_ICON;
@@ -3162,17 +3165,21 @@ const candidates = [];
 
   for (const [id, marker] of state.markers.entries()) {
     const isOwnPosition = id === `player-${state.uid}`;
-    const isSquadOrder =
-      id.startsWith(`captain-order-${state.team}-`);
+    const isSquadOrder = id.startsWith(`captain-order-${state.team}-`);
+    const isHoldAnchor = id.startsWith("captain-plan-hold-");
+    const originalElement = marker.getElement();
+    const isActiveHold = isHoldAnchor && originalElement?.dataset.inactive !== "true";
 
-    // No crear una miniatura adicional para la posición GPS propia.
-    // Los indicadores de borde de las órdenes de escuadrón se conservan.
-    if (!isSquadOrder) continue;
+    // Miniaturas solo para la posición propia, órdenes y mantener posición activo.
+    // Los puntos de mantener posición futuros/inactivos no generan indicadores.
+    if (!isOwnPosition && !isSquadOrder && !isActiveHold) {
+      if (isHoldAnchor && originalElement) originalElement.style.opacity = "";
+      continue;
+    }
 
 const position = marker.getLngLat();
 const point = state.map.project(position);
 
-const originalElement = marker.getElement();
 const markerRect = originalElement.getBoundingClientRect();
 
 // Calcular qué porcentaje del icono grande permanece visible.
