@@ -2660,7 +2660,20 @@ function getVisiblePlanSquads() {
 
 function fitMapToVisibleCaptainPlans(animate = true) {
   const map = state.map;
-  if (!map || !map.isStyleLoaded?.()) return;
+  if (!map) return;
+  if (!map.isStyleLoaded?.()) {
+    // La primera actualización de Firebase puede llegar antes de que MapLibre
+    // termine de cargar. Reintentar al quedar el mapa listo evita perder el encuadre.
+    if (!map.__squadPlanFitWaiting) {
+      map.__squadPlanFitWaiting = true;
+      map.once("idle", () => {
+        map.__squadPlanFitWaiting = false;
+        fitMapToVisibleCaptainPlans(false);
+      });
+    }
+    return;
+  }
+
   const coordinates = [];
   for (const squad of getVisiblePlanSquads()) {
     const points = state.planGameEditing && squad === state.selectedPlanSquad
@@ -2672,20 +2685,44 @@ function fitMapToVisibleCaptainPlans(animate = true) {
     }
   }
   if (!coordinates.length) return;
-  const container = map.getContainer();
-  const width = container.clientWidth || 0, height = container.clientHeight || 0;
-  const banner = container.querySelector(".squad-alive-banner");
-  const bannerHeight = banner ? banner.getBoundingClientRect().height : 0;
-  const horizontal = Math.round(width * 0.10), vertical = Math.round(height * 0.10);
-  const padding = { left: horizontal, right: horizontal, bottom: vertical, top: bannerHeight + vertical };
+
   map.resize();
-  if (coordinates.length === 1) {
-    map.easeTo({ center: coordinates[0], zoom: Math.min(18, Math.max(16, map.getZoom())), duration: animate ? 250 : 0, padding });
+  const container = map.getContainer();
+  const width = container.clientWidth || 0;
+  const height = container.clientHeight || 0;
+  if (width < 2 || height < 2) {
+    requestAnimationFrame(() => fitMapToVisibleCaptainPlans(false));
     return;
   }
+
+  const banner = container.querySelector(".squad-alive-banner");
+  const bannerHeight = banner ? banner.getBoundingClientRect().height : 0;
+  // El 80% central se calcula sobre el área útil restante debajo del banner.
+  // Así todos los vértices quedan dentro de ese rectángulo, no solo el centro.
+  const usableHeight = Math.max(1, height - bannerHeight);
+  const horizontal = Math.ceil(width * 0.10);
+  const vertical = Math.ceil(usableHeight * 0.10);
+  const padding = {
+    left: horizontal,
+    right: horizontal,
+    top: Math.ceil(bannerHeight + vertical),
+    bottom: vertical
+  };
+
+  map.stop();
+  if (coordinates.length === 1) {
+    map.jumpTo({ center: coordinates[0], zoom: Math.min(18, Math.max(16, map.getZoom())), padding });
+    return;
+  }
+
   const bounds = new maplibregl.LngLatBounds();
   coordinates.forEach(coord => bounds.extend(coord));
-  map.fitBounds(bounds, { padding, maxZoom: 18, duration: animate ? 250 : 0, linear: true });
+  const camera = map.cameraForBounds(bounds, { padding, maxZoom: 18 });
+  if (camera) {
+    // Sin transición ni recentrado posterior al jugador: aplicar el encuadre
+    // completo de las rutas en el mismo ciclo de actualización.
+    map.jumpTo(camera);
+  }
 }
 
 function ensureSquadAliveBanner() {
@@ -3012,7 +3049,8 @@ if (p.kind === "order") {
       el.dataset.holdNumber = String(p.number);
       el.dataset.holdLat = String(p.lat);
       el.dataset.holdLng = String(p.lng);
-      el.style.opacity = "0";
+      el.style.opacity = "1";
+      el.style.pointerEvents = "auto";
       bindHoldMarkerPress(el);
     }
     if (p.kind === "grave") el.textContent = "🪦";
@@ -3061,7 +3099,8 @@ if (isOwnPlayer) {
   el.dataset.holdNumber = String(p.number);
   el.dataset.holdLat = String(p.lat);
   el.dataset.holdLng = String(p.lng);
-  el.style.opacity = "0";
+  el.style.opacity = "1";
+  el.style.pointerEvents = "auto";
   bindHoldMarkerPress(el);
 } else if (p.kind === "enemy") {
   el.innerHTML = ENEMY_ICON;
@@ -3107,10 +3146,10 @@ const candidates = [];
     const isOwnPosition = id === `player-${state.uid}`;
     const isSquadOrder =
       id.startsWith(`captain-order-${state.team}-`);
-    const isPlanHoldAnchor = id.startsWith("captain-plan-hold-");
 
-    // Posición propia, órdenes visibles y posiciones tácticas numeradas.
-    if (!isOwnPosition && !isSquadOrder && !isPlanHoldAnchor) continue;
+    // Solo la posición propia y las órdenes usan indicadores de borde.
+    // Los puntos de mantener posición parpadean en su ubicación real del mapa.
+    if (!isOwnPosition && !isSquadOrder) continue;
 
 const position = marker.getLngLat();
 const point = state.map.project(position);
@@ -3142,14 +3181,7 @@ const visibleRatio =
 const largeMarkerVisible = visibleRatio >= 0.20;
 
 // Nunca mostrar el grande y la miniatura simultáneamente.
-if (isPlanHoldAnchor) {
-  originalElement.style.opacity = largeMarkerVisible
-    ? (originalElement.dataset.inactive === "true" ? "0.38" : "1")
-    : "0";
-  originalElement.style.pointerEvents = largeMarkerVisible ? "auto" : "none";
-} else {
-  originalElement.style.opacity = largeMarkerVisible ? "" : "0";
-}
+originalElement.style.opacity = largeMarkerVisible ? "" : "0";
 
 if (largeMarkerVisible) continue;
 
@@ -3191,7 +3223,7 @@ const ty = Math.abs(dy) > 0
       background: isOwnPosition
         ? originalElement.style.background
         : "transparent",
-      opacity: isPlanHoldAnchor && originalElement.dataset.inactive === "true" ? 0.24 : 1
+      opacity: 1
     });
   }
 
