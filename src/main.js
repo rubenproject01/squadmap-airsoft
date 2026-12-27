@@ -2180,14 +2180,20 @@ function fitMapToPlayerAndHoldPoint(holdPoint, options = {}) {
     });
     return false;
   }
-  const bounds = new maplibregl.LngLatBounds(
-    [Number(player.lng), Number(player.lat)],
-    [holdLng, holdLat]
-  );
+  // Construir los límites extendiéndolos con ambos puntos evita el fallo
+  // de LngLatBounds(sw, ne) cuando el destino queda al oeste o al sur
+  // del jugador (en ese caso el orden de las esquinas podía quedar invertido).
+  const bounds = new maplibregl.LngLatBounds();
+  bounds.extend([Number(player.lng), Number(player.lat)]);
+  bounds.extend([holdLng, holdLat]);
+
+  // Esperar a que el mapa tenga dimensiones reales antes de calcular el zoom.
+  state.map.resize();
   state.map.fitBounds(bounds, {
-    padding: { top: 100, right: 90, bottom: 150, left: 90 },
-    maxZoom: 17.5,
-    duration: 900
+    padding: { top: 90, right: 70, bottom: 130, left: 70 },
+    maxZoom: 17,
+    duration: 1100,
+    linear: false
   });
   state.lastFollowCenter = { lat: Number(player.lat), lng: Number(player.lng) };
   state.pendingSquadHoldFit = null;
