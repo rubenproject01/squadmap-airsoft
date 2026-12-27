@@ -82,6 +82,10 @@ const state = {
   team: "",
   watchId: null,
   currentLocation: null,
+  mapFollowing: true,
+  mapFollowResumeTimer: null,
+  lastFollowCenter: null,
+  planHoldCounts: {},
   mapClick: null,
   placingEnemy: false,
   placingOrder: false,
@@ -847,7 +851,9 @@ state.captainPlans = plansSnap
   ? plansSnap.val() || {}
   : {};
 for (const squad of PLAN_SQUADS) {
-  state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
+  const initialPoints = getCaptainPlanPoints(state.captainPlans[squad]);
+  state.planDrafts[squad] = initialPoints;
+  state.planHoldCounts[squad] = getHoldPointIndexes(initialPoints).length;
 }
   state.captains = captainsSnap.val() || {};
   state.squads = squadsSnap.val() || {};
@@ -857,7 +863,9 @@ for (const squad of PLAN_SQUADS) {
   state.gameResultShown = false;
   const ownRef = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
   const ownSnap = await get(ownRef);
-  state.dead = ownSnap.exists() && ownSnap.val()?.dead === true;
+  let hasPendingLocalDeath = false;
+  try { hasPendingLocalDeath = !!localStorage.getItem(pendingDeathStorageKey()); } catch {}
+  state.dead = hasPendingLocalDeath || (ownSnap.exists() && ownSnap.val()?.dead === true);
   state.started = true;
   state.planGameEditing = false;
   state.planGamePlacingSquad = null;
@@ -887,6 +895,10 @@ updateGameCaptainPlanRoute();
   try {
     subscribeGame();
     if (state.dead) {
+      if (hasPendingLocalDeath) {
+        applyLocalDeathState();
+        if (navigator.onLine) flushPendingDeath();
+      }
       $("gps-status").textContent = "Muerto en esta partida";
       toast("Sigues eliminado en esta partida.");
       return;
@@ -980,7 +992,25 @@ function subscribeGame() {
   );
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/captainPlans/${state.team}`), (s) => {
-      state.captainPlans = s.val() || {};
+      const incomingPlans = s.val() || {};
+      for (const squad of PLAN_SQUADS) {
+        const incomingPoints = getCaptainPlanPoints(incomingPlans[squad]);
+        const nextHoldCount = getHoldPointIndexes(incomingPoints).length;
+        const previousHoldCount = state.planHoldCounts[squad];
+        if (previousHoldCount != null && nextHoldCount > previousHoldCount &&
+            squad === squadFor(state.uid) && state.currentLocation && state.map) {
+          const newestHold = getHoldPointIndexes(incomingPoints).map(index => incomingPoints[index]).at(-1);
+          if (newestHold) {
+            const bounds = new maplibregl.LngLatBounds(
+              [state.currentLocation.lng, state.currentLocation.lat],
+              [Number(newestHold.lng), Number(newestHold.lat)]
+            );
+            state.map.fitBounds(bounds, { padding: 85, maxZoom: 17.5, duration: 900 });
+          }
+        }
+        state.planHoldCounts[squad] = nextHoldCount;
+      }
+      state.captainPlans = incomingPlans;
       if (!state.planGamePendingPointSquad) {
         for (const squad of PLAN_SQUADS) {
           state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
@@ -1237,7 +1267,20 @@ function startGps() {
     async (pos) => {
       if (!state.game || !state.started) return;
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-      state.currentLocation = { lat, lng };
+      const fixTime = Number(pos.timestamp) || Date.now();
+      state.currentLocation = { lat, lng, accuracy, timestamp: fixTime };
+      try {
+        localStorage.setItem(lastGpsStorageKey(), JSON.stringify({ lat, lng, accuracy, timestamp: fixTime }));
+      } catch {}
+      if (state.mapFollowing && accuracy <= 50 && Date.now() - fixTime <= 20000 && state.map) {
+        const center = state.map.getCenter();
+        const dLat = (center.lat - lat) * 111320;
+        const dLng = (center.lng - lng) * 111320 * Math.cos(lat * Math.PI / 180);
+        if (Math.hypot(dLat, dLng) >= 5 || !state.lastFollowCenter) {
+          state.map.easeTo({ center: [lng, lat], duration: 550, ...(state.map.getZoom() < 16 ? { zoom: 16 } : {}) });
+          state.lastFollowCenter = { lat, lng };
+        }
+      }
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
       $("last-position").textContent = new Date().toLocaleTimeString();
       const mySquad = squadFor(state.uid);
@@ -2589,7 +2632,7 @@ function renderCaptainPlanGameControls() {
           if (state.planSuppressNextClick === targetSquad) state.planSuppressNextClick = null;
         }, 700);
         retreatCaptainPlanSquad(targetSquad);
-      }, 2000);
+      }, 1000);
     });
     const clearLongPress = () => {
       if (state.planLongPressTimer) clearTimeout(state.planLongPressTimer);
@@ -2673,6 +2716,23 @@ function makeMap() {
   });
 
 
+  state.map.on("dragstart", () => {
+    state.mapFollowing = false;
+    if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
+    state.mapFollowResumeTimer = null;
+  });
+  state.map.on("dragend", () => {
+    if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
+    state.mapFollowResumeTimer = setTimeout(() => {
+      state.mapFollowing = true;
+      state.mapFollowResumeTimer = null;
+      const loc = state.currentLocation;
+      if (loc && loc.accuracy <= 50 && Date.now() - (loc.timestamp || 0) <= 20000 && state.map) {
+        state.map.easeTo({ center: [loc.lng, loc.lat], duration: 700, ...(state.map.getZoom() < 16 ? { zoom: 16 } : {}) });
+        state.lastFollowCenter = { lat: loc.lat, lng: loc.lng };
+      }
+    }, 5000);
+  });
   state.map.on("move", updateOffscreenIndicators);
 state.map.on("resize", updateOffscreenIndicators);
   state.map.on("rotate", updateOwnHeadingMarker);
@@ -3214,64 +3274,160 @@ function showGameResult(result) {
   if (dialog && !dialog.open) dialog.showModal();
 }
 
+function lastGpsStorageKey() {
+  return `squadmap-last-gps:${state.game}:${state.team}:${state.uid}`;
+}
+
+function pendingDeathStorageKey() {
+  return `squadmap-pending-death:${state.game}:${state.team}:${state.uid}`;
+}
+
+function getLastKnownGps() {
+  if (state.currentLocation && Number.isFinite(state.currentLocation.lat) && Number.isFinite(state.currentLocation.lng)) {
+    return state.currentLocation;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(lastGpsStorageKey()) || "null");
+    if (saved && Number.isFinite(Number(saved.lat)) && Number.isFinite(Number(saved.lng))) {
+      return { lat: Number(saved.lat), lng: Number(saved.lng), accuracy: Number(saved.accuracy), timestamp: Number(saved.timestamp) || 0 };
+    }
+  } catch {}
+  return null;
+}
+
+function applyLocalDeathState() {
+  state.dead = true;
+  let pending = null;
+  try { pending = JSON.parse(localStorage.getItem(pendingDeathStorageKey()) || "null"); } catch {}
+  removeMarker(`player-${state.uid}`);
+  if (pending && Number.isFinite(pending.lat) && Number.isFinite(pending.lng)) {
+    addOrUpdateMarker(`grave-${state.uid}`, {
+      lat: pending.lat,
+      lng: pending.lng,
+      team: state.team,
+      squad: squadFor(state.uid),
+      color: SQUAD_DARK_COLORS[squadFor(state.uid)] || SQUAD_DARK_COLORS.alfa,
+      kind: "grave",
+      name: state.name,
+    });
+  }
+  stopDeviceOrientation();
+  state.placingEnemy = false;
+  state.placingOrder = false;
+  state.planGamePlacingSquad = null;
+  if (state.map) state.map.getCanvas().style.cursor = "";
+  updateCaptainOrderControls();
+  renderCaptainPlanGameControls();
+  if (state.watchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
+  }
+  $("player-label").textContent = `${state.name} · MUERTO`;
+  $("gps-status").textContent = "Muerto en esta partida";
+  $("leave-btn").textContent = "Muerto ✓";
+  $("leave-btn").classList.add("death-confirmed");
+  $("leave-btn").disabled = true;
+  $("enemy-mark-btn").disabled = true;
+  $("help-mark-btn").disabled = true;
+}
+
+async function syncPendingDeathPayload(game, team, uid, pending) {
+  const playerUpdate = {
+    dead: true,
+    deadAt: pending.deadAt,
+    survivalMs: pending.survivalMs,
+    online: false,
+    lastSeen: serverTimestamp(),
+  };
+  if (Number.isFinite(pending.lat) && Number.isFinite(pending.lng)) {
+    playerUpdate.lat = pending.lat;
+    playerUpdate.lng = pending.lng;
+    playerUpdate.deathLat = pending.lat;
+    playerUpdate.deathLng = pending.lng;
+  }
+  await update(dbRef(`games/${game}/teamPlayers/${team}/${uid}`), playerUpdate);
+  await update(dbRef(`games/${game}/teamStatus/${team}/${uid}`), {
+    alive: false,
+    deadAt: pending.deadAt,
+    survivalMs: pending.survivalMs,
+  });
+}
+
+async function flushPendingDeath() {
+  if (!state.game || !state.team || !state.uid || !state.started) return false;
+  let pending;
+  try { pending = JSON.parse(localStorage.getItem(pendingDeathStorageKey()) || "null"); } catch { return false; }
+  if (!pending) return false;
+  try {
+    await syncPendingDeathPayload(state.game, state.team, state.uid, pending);
+    localStorage.removeItem(pendingDeathStorageKey());
+    toast("Eliminación sincronizada con la partida.");
+    return true;
+  } catch (error) {
+    console.warn("Muerte pendiente de sincronización:", error);
+    return false;
+  }
+}
+
+async function flushAllPendingDeaths() {
+  if (!navigator.onLine || !state.uid) return;
+  const prefix = "squadmap-pending-death:";
+  const keys = [];
+  try {
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (key && key.startsWith(prefix)) keys.push(key);
+    }
+  } catch { return; }
+  for (const key of keys) {
+    try {
+      const pending = JSON.parse(localStorage.getItem(key) || "null");
+      if (!pending || pending.uid !== state.uid || !pending.game || !pending.team) continue;
+      await syncPendingDeathPayload(pending.game, pending.team, pending.uid, pending);
+      localStorage.removeItem(key);
+    } catch (error) {
+      console.warn("No se pudo sincronizar una eliminación pendiente:", error);
+    }
+  }
+}
+
+window.addEventListener("online", () => {
+  flushAllPendingDeaths();
+});
+
 async function confirmDeath() {
   if (!state.game || !state.started || !state.uid || state.dead) return;
   const confirmed = await askDeathConfirmation();
   if (!confirmed) return;
 
+  const now = Date.now();
+  const lastGps = getLastKnownGps();
+  const pending = {
+    game: state.game,
+    team: state.team,
+    uid: state.uid,
+    deadAt: now,
+    survivalMs: Math.max(0, now - (state.gameStartedAt || now)),
+  };
+  if (lastGps && Number.isFinite(lastGps.lat) && Number.isFinite(lastGps.lng)) {
+    pending.lat = lastGps.lat;
+    pending.lng = lastGps.lng;
+  }
   try {
-    const ownRef = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
-    const ownSnap = await get(ownRef);
-    const own = ownSnap.val() || {};
-    const lat = state.currentLocation?.lat ?? own.deathLat ?? own.lat;
-    const lng = state.currentLocation?.lng ?? own.deathLng ?? own.lng;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      toast("No se pudo registrar la tumba: todavía no hay una posición GPS válida.");
-      return;
-    }
+    localStorage.setItem(pendingDeathStorageKey(), JSON.stringify(pending));
+  } catch (error) {
+    console.warn("No se pudo guardar la eliminación localmente:", error);
+  }
 
-    await update(ownRef, {
-      lat, lng,
-      deathLat: lat,
-      deathLng: lng,
-      dead: true,
-      deadAt: Date.now(),
-      survivalMs: Math.max(0, Date.now() - (state.gameStartedAt || Date.now())),
-      online: false,
-      lastSeen: serverTimestamp(),
-    });
-    await update(dbRef(`games/${state.game}/teamStatus/${state.team}/${state.uid}`), {
-      alive: false,
-      deadAt: Date.now(),
-      survivalMs: Math.max(0, Date.now() - (state.gameStartedAt || Date.now())),
-    });
-
-    state.dead = true;
-    stopDeviceOrientation();
-    state.currentLocation = null;
-    state.placingEnemy = false;
-    state.placingOrder = false;
-    state.planGamePlacingSquad = null;
-    if (state.map) state.map.getCanvas().style.cursor = "";
-    updateCaptainOrderControls();
-    renderCaptainPlanGameControls();
-    if (state.watchId !== null) {
-      navigator.geolocation.clearWatch(state.watchId);
-      state.watchId = null;
-    }
-    $("player-label").textContent = `${state.name} · MUERTO`;
-    $("gps-status").textContent = "Muerto en esta partida";
-    $("leave-btn").textContent = "Muerto ✓";
-    $("leave-btn").classList.add("death-confirmed");
-    $("leave-btn").disabled = true;
-    $("enemy-mark-btn").disabled = true;
-    $("help-mark-btn").disabled = true;
-    toast("Has quedado eliminado.");
-  } catch (e) {
-    toast(`No se pudo confirmar la eliminación: ${e.message}`);
+  applyLocalDeathState();
+  state.currentLocation = null;
+  if (navigator.onLine) {
+    const synced = await flushPendingDeath();
+    toast(synced ? "Has quedado eliminado." : "Eliminación registrada localmente; pendiente de sincronización.");
+  } else {
+    toast("Eliminación registrada sin conexión; se sincronizará al recuperar internet.");
   }
 }
-
 
 async function leaveGame(silent = false) {
   stopDeviceOrientation();
@@ -3874,6 +4030,9 @@ $("captain-confirm-start-btn").addEventListener("click", confirmCaptainStart);
 $("enemy-mark-btn").addEventListener("click", armEnemyMark);
 $("help-mark-btn").addEventListener("click", markHelp);
 $("locate-btn").addEventListener("click", () => {
+  state.mapFollowing = true;
+  if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
+  state.mapFollowResumeTimer = null;
   state.placingEnemy = false;
   state.placingOrder = false;
   startDeviceOrientation();
