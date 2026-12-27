@@ -82,13 +82,10 @@ const state = {
   team: "",
   watchId: null,
   currentLocation: null,
-  mapFollowing: true,
+  mapFollowing: false,
   mapFollowResumeTimer: null,
   lastFollowCenter: null,
   planHoldCounts: {},
-  planHoldSignatures: {},
-  planMapFocusHoldPoint: null,
-  pendingSquadHoldFit: null,
   mapClick: null,
   placingEnemy: false,
   placingOrder: false,
@@ -853,19 +850,10 @@ const [infoSnap, captainsSnap, squadsSnap, plansSnap] =
 state.captainPlans = plansSnap
   ? plansSnap.val() || {}
   : {};
-state.planMapFocusHoldPoint = null;
-state.pendingSquadHoldFit = null;
-state.lastFollowCenter = null;
 for (const squad of PLAN_SQUADS) {
   const initialPoints = getCaptainPlanPoints(state.captainPlans[squad]);
   state.planDrafts[squad] = initialPoints;
-  const holdIndexes = getHoldPointIndexes(initialPoints);
-  state.planHoldCounts[squad] = holdIndexes.length;
-  const lastHoldIndex = holdIndexes.at(-1);
-  const lastHold = lastHoldIndex == null ? null : initialPoints[lastHoldIndex];
-  state.planHoldSignatures[squad] = lastHold
-    ? `${lastHoldIndex}:${lastHold.lat}:${lastHold.lng}`
-    : "";
+  state.planHoldCounts[squad] = getHoldPointIndexes(initialPoints).length;
 }
   state.captains = captainsSnap.val() || {};
   state.squads = squadsSnap.val() || {};
@@ -893,6 +881,8 @@ destroyPlanningMap();
 updateGameCaptainPlanRoute();
 
   showOnly("game-panel");
+  ensureSquadAliveBanner();
+  updateSquadAliveBanner();
   applySquadTheme();
   $("game-label").textContent = `Partida ${state.game} · ${squadFor(state.uid)[0].toUpperCase()}${squadFor(state.uid).slice(1)}`;
   $("player-label").textContent = state.dead ? `${state.name} · MUERTO` : state.name;
@@ -1007,23 +997,7 @@ function subscribeGame() {
       const incomingPlans = s.val() || {};
       for (const squad of PLAN_SQUADS) {
         const incomingPoints = getCaptainPlanPoints(incomingPlans[squad]);
-        const holdIndexes = getHoldPointIndexes(incomingPoints);
-        const nextHoldCount = holdIndexes.length;
-        const newestHoldIndex = holdIndexes.at(-1);
-        const newestHold = newestHoldIndex == null ? null : incomingPoints[newestHoldIndex];
-        const nextSignature = newestHold
-          ? `${newestHoldIndex}:${newestHold.lat}:${newestHold.lng}`
-          : "";
-        const previousSignature = state.planHoldSignatures[squad];
-        // Detecta tanto un nuevo punto de espera como un punto final movido o
-        // reasignado. El recuento por sí solo no detectaba todos los cambios.
-        if (previousSignature != null && nextSignature && nextSignature !== previousSignature &&
-            squad === squadFor(state.uid)) {
-          state.planMapFocusHoldPoint = { ...newestHold, squad };
-          fitMapToPlayerAndHoldPoint(state.planMapFocusHoldPoint);
-        }
-        state.planHoldCounts[squad] = nextHoldCount;
-        state.planHoldSignatures[squad] = nextSignature;
+        state.planHoldCounts[squad] = getHoldPointIndexes(incomingPoints).length;
       }
       state.captainPlans = incomingPlans;
       if (!state.planGamePendingPointSquad) {
@@ -1038,6 +1012,7 @@ function subscribeGame() {
         }
       }
       updateGameCaptainPlanRoute();
+      fitMapToVisibleCaptainPlans(true);
       renderCaptainPlanGameControls();
     }, (e) => toast(`Error leyendo los planes tácticos: ${e.message}`)),
   );
@@ -1045,6 +1020,7 @@ function subscribeGame() {
     onValue(dbRef(`games/${g}/squads/${state.team}`), (s) => {
       state.squads = s.val() || {};
       renderTeamPlayerMarkers();
+      updateSquadAliveBanner();
     }),
   );
   // Los jugadores normales escuchan solo su escuadrón. El capitán escucha
@@ -1076,6 +1052,8 @@ function subscribeGame() {
     onValue(dbRef(`games/${g}/teamPlayers/${state.team}`), (s) => {
       state.teamPlayerData = s.val() || {};
       renderTeamPlayerMarkers();
+      updateSquadAliveBanner();
+      refreshHoldAnchorAcknowledgements();
     }),
   );
   // Las marcas se consultan únicamente en la rama del equipo del jugador.
@@ -1284,26 +1262,9 @@ function startGps() {
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
       const fixTime = Number(pos.timestamp) || Date.now();
       state.currentLocation = { lat, lng, accuracy, timestamp: fixTime };
-      if (state.pendingSquadHoldFit && squadFor(state.uid) === state.pendingSquadHoldFit.squad) {
-        fitMapToPlayerAndHoldPoint(state.pendingSquadHoldFit);
-      }
       try {
         localStorage.setItem(lastGpsStorageKey(), JSON.stringify({ lat, lng, accuracy, timestamp: fixTime }));
       } catch {}
-      if (state.mapFollowing && accuracy <= 50 && Date.now() - fixTime <= 20000 && state.map) {
-        const last = state.lastFollowCenter;
-        const dLat = last ? (last.lat - lat) * 111320 : Infinity;
-        const dLng = last ? (last.lng - lng) * 111320 * Math.cos(lat * Math.PI / 180) : Infinity;
-        if (Math.hypot(dLat, dLng) >= 8 || !last) {
-          if (state.planMapFocusHoldPoint &&
-              state.planMapFocusHoldPoint.squad === squadFor(state.uid)) {
-            fitMapToPlayerAndHoldPoint(state.planMapFocusHoldPoint, { rememberFocus: false });
-          } else {
-            state.map.easeTo({ center: [lng, lat], duration: 550, ...(state.map.getZoom() < 16 ? { zoom: 16 } : {}) });
-            state.lastFollowCenter = { lat, lng };
-          }
-        }
-      }
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
       $("last-position").textContent = new Date().toLocaleTimeString();
       const mySquad = squadFor(state.uid);
@@ -1716,7 +1677,10 @@ function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode 
           action: point.action,
           actionIcon,
           pending: pendingIcon,
-          holdNumber: point.action === "hold" ? point.holdNumber : null
+          holdNumber: point.action === "hold" ? point.holdNumber : null,
+          holdAcknowledged: point.action === "hold"
+            ? (!gameMode || isHoldPointAcknowledged(squad, point.holdNumber, point))
+            : true
         },
         geometry: { type: "Point", coordinates: [point.lng, point.lat] }
       });
@@ -1924,7 +1888,9 @@ function addCaptainPlanLayers(map, prefix) {
     },
     paint: {
       "icon-color": "#ffffff",
-      "icon-opacity": ["case", ["==", ["get", "pending"], true], 0.2, 1]
+      "icon-opacity": prefix === "game-plan"
+        ? getGamePlanIconOpacityExpression()
+        : ["case", ["==", ["get", "pending"], true], 0.2, 1]
     }
   });
 }
@@ -2161,45 +2127,6 @@ function getHoldPointIndexes(points) {
   return indexes;
 }
 
-function fitMapToPlayerAndHoldPoint(holdPoint, options = {}) {
-  if (!holdPoint || !state.map) return false;
-  const rememberFocus = options.rememberFocus !== false;
-  if (rememberFocus) state.planMapFocusHoldPoint = { ...holdPoint };
-  const player = state.currentLocation;
-  if (!player || !Number.isFinite(Number(player.lat)) || !Number.isFinite(Number(player.lng))) {
-    state.pendingSquadHoldFit = { ...holdPoint };
-    return false;
-  }
-  const holdLat = Number(holdPoint.lat);
-  const holdLng = Number(holdPoint.lng);
-  if (!Number.isFinite(holdLat) || !Number.isFinite(holdLng)) return false;
-  if (typeof state.map.loaded === "function" && !state.map.loaded()) {
-    state.pendingSquadHoldFit = { ...holdPoint };
-    state.map.once("load", () => {
-      if (state.pendingSquadHoldFit) fitMapToPlayerAndHoldPoint(state.pendingSquadHoldFit, { rememberFocus: false });
-    });
-    return false;
-  }
-  // Construir los límites extendiéndolos con ambos puntos evita el fallo
-  // de LngLatBounds(sw, ne) cuando el destino queda al oeste o al sur
-  // del jugador (en ese caso el orden de las esquinas podía quedar invertido).
-  const bounds = new maplibregl.LngLatBounds();
-  bounds.extend([Number(player.lng), Number(player.lat)]);
-  bounds.extend([holdLng, holdLat]);
-
-  // Esperar a que el mapa tenga dimensiones reales antes de calcular el zoom.
-  state.map.resize();
-  state.map.fitBounds(bounds, {
-    padding: { top: 90, right: 70, bottom: 130, left: 70 },
-    maxZoom: 17,
-    duration: 1100,
-    linear: false
-  });
-  state.lastFollowCenter = { lat: Number(player.lat), lng: Number(player.lng) };
-  state.pendingSquadHoldFit = null;
-  return true;
-}
-
 async function ensureInitialCaptainPlanProgress() {
   if (!state.game || !state.team || state.captains?.[state.team] !== state.uid) return;
   const writes = [];
@@ -2284,6 +2211,7 @@ async function persistCaptainPlan(squad) {
 
   updatePlanningMapRoutes();
   updateGameCaptainPlanRoute();
+  fitMapToVisibleCaptainPlans(true);
 
   const queued = state.planWriteQueues[squad] || Promise.resolve();
   const nextWrite = queued.catch(() => {}).then(() => set(planRef, payload));
@@ -2725,6 +2653,126 @@ function renderCaptainPlanGameControls() {
   status.textContent = "";
 }
 
+
+function getVisiblePlanSquads() {
+  return state.captains?.[state.team] === state.uid ? PLAN_SQUADS : [squadFor(state.uid)];
+}
+
+function fitMapToVisibleCaptainPlans(animate = true) {
+  const map = state.map;
+  if (!map || !map.isStyleLoaded?.()) return;
+  const coordinates = [];
+  for (const squad of getVisiblePlanSquads()) {
+    const points = state.planGameEditing && squad === state.selectedPlanSquad
+      ? state.planDrafts[squad] || []
+      : getCaptainPlanPoints(state.captainPlans?.[squad]);
+    for (const point of points) {
+      const lng = Number(point?.lng), lat = Number(point?.lat);
+      if (Number.isFinite(lng) && Number.isFinite(lat)) coordinates.push([lng, lat]);
+    }
+  }
+  if (!coordinates.length) return;
+  const container = map.getContainer();
+  const width = container.clientWidth || 0, height = container.clientHeight || 0;
+  const banner = container.querySelector(".squad-alive-banner");
+  const bannerHeight = banner ? banner.getBoundingClientRect().height : 0;
+  const horizontal = Math.round(width * 0.10), vertical = Math.round(height * 0.10);
+  const padding = { left: horizontal, right: horizontal, bottom: vertical, top: bannerHeight + vertical };
+  map.resize();
+  if (coordinates.length === 1) {
+    map.easeTo({ center: coordinates[0], zoom: Math.min(18, Math.max(16, map.getZoom())), duration: animate ? 250 : 0, padding });
+    return;
+  }
+  const bounds = new maplibregl.LngLatBounds();
+  coordinates.forEach(coord => bounds.extend(coord));
+  map.fitBounds(bounds, { padding, maxZoom: 18, duration: animate ? 250 : 0, linear: true });
+}
+
+function ensureSquadAliveBanner() {
+  const container = state.map?.getContainer() || $("map");
+  if (!container || container.querySelector(".squad-alive-banner")) return;
+  const banner = document.createElement("div");
+  banner.className = "squad-alive-banner";
+  banner.setAttribute("aria-live", "polite");
+  banner.innerHTML = `<span class="squad-alive-banner-content"></span>`;
+  container.appendChild(banner);
+}
+
+function updateSquadAliveBanner() {
+  const container = state.map?.getContainer() || $("map");
+  if (!container) return;
+  ensureSquadAliveBanner();
+  const target = container.querySelector(".squad-alive-banner-content");
+  if (!target) return;
+  const roster = state.squads || {}, players = state.teamPlayerData || {};
+  target.innerHTML = PLAN_SQUADS.map(squad => {
+    const members = Object.keys(roster).filter(uid => squadFor(uid) === squad);
+    const total = members.length;
+    const alive = members.filter(uid => players[uid]?.dead !== true).length;
+    return `<span class="squad-alive-count squad-${squad}"><b>${squad.toUpperCase()}</b> ${alive}/${total}</span>`;
+  }).join(`<i aria-hidden="true">·</i>`);
+}
+
+function isHoldPointAcknowledged(squad, number, point) {
+  const players = state.teamPlayerData || {};
+  return Object.entries(players).some(([uid, player]) => {
+    if (squadFor(uid) !== squad) return false;
+    const ack = player?.holdAcknowledgements?.[squad]?.[number];
+    return !!(ack && Math.abs(Number(ack.lat) - Number(point.lat)) < 0.000001 &&
+      Math.abs(Number(ack.lng) - Number(point.lng)) < 0.000001);
+  });
+}
+
+function refreshHoldAnchorAcknowledgements() {
+  for (const [id, marker] of state.markers.entries()) {
+    if (!id.startsWith("captain-plan-hold-")) continue;
+    const el = marker.getElement();
+    if (!el) continue;
+    const squad = el.dataset.holdSquad, number = Number(el.dataset.holdNumber);
+    const point = { lat: Number(el.dataset.holdLat), lng: Number(el.dataset.holdLng) };
+    const acknowledged = isHoldPointAcknowledged(squad, number, point);
+    el.classList.toggle("hold-anchor-acknowledged", acknowledged);
+    el.classList.toggle("hold-anchor-awaiting", !acknowledged);
+  }
+}
+
+function getGamePlanIconOpacityExpression() {
+  return ["case", ["==", ["get", "action"], "hold"], 0,
+    ["case", ["==", ["get", "pending"], true], 0.2, 1]];
+}
+
+function bindHoldMarkerPress(element) {
+  if (element.dataset.holdPressBound === "true") return;
+  element.dataset.holdPressBound = "true";
+  element.style.touchAction = "none";
+  let pressTimer = null;
+  const cancel = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null; };
+  element.addEventListener("pointerdown", event => {
+    const squad = element.dataset.holdSquad;
+    if (!state.uid || squadFor(state.uid) !== squad || state.dead || !state.started) return;
+    event.preventDefault();
+    event.stopPropagation();
+    try { element.setPointerCapture(event.pointerId); } catch {}
+    cancel();
+    pressTimer = setTimeout(async () => {
+      const number = Number(element.dataset.holdNumber);
+      const lat = Number(element.dataset.holdLat), lng = Number(element.dataset.holdLng);
+      try {
+        await set(dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}/holdAcknowledgements/${squad}/${number}`), {
+          lat, lng, acknowledgedAt: Date.now()
+        });
+        toast(`Posición ${number} confirmada.`);
+      } catch (error) {
+        toast(`No se pudo confirmar la posición: ${error.message}`);
+      }
+    }, 1000);
+  });
+  for (const eventName of ["pointerup", "pointercancel", "pointerleave"]) {
+    element.addEventListener(eventName, event => { event.stopPropagation(); cancel(); });
+  }
+  element.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
+}
+
 function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
   if (!state.map || !state.started || !state.map.getSource("game-plan-source")) return;
   const wanted = new Set();
@@ -2753,6 +2801,7 @@ function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
   for (const id of [...state.markers.keys()]) {
     if (id.startsWith("captain-plan-hold-") && !wanted.has(id)) removeMarker(id);
   }
+  refreshHoldAnchorAcknowledgements();
 }
 
 function makeMap() {
@@ -2782,23 +2831,6 @@ function makeMap() {
     state.mapFollowing = false;
     if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
     state.mapFollowResumeTimer = null;
-  });
-  state.map.on("dragend", () => {
-    if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
-    state.mapFollowResumeTimer = setTimeout(() => {
-      state.mapFollowing = true;
-      state.mapFollowResumeTimer = null;
-      const loc = state.currentLocation;
-      if (loc && loc.accuracy <= 50 && Date.now() - (loc.timestamp || 0) <= 20000 && state.map) {
-        if (state.planMapFocusHoldPoint &&
-            state.planMapFocusHoldPoint.squad === squadFor(state.uid)) {
-          fitMapToPlayerAndHoldPoint(state.planMapFocusHoldPoint, { rememberFocus: false });
-        } else {
-          state.map.easeTo({ center: [loc.lng, loc.lat], duration: 700, ...(state.map.getZoom() < 16 ? { zoom: 16 } : {}) });
-          state.lastFollowCenter = { lat: loc.lat, lng: loc.lng };
-        }
-      }
-    }, 5000);
   });
   state.map.on("move", updateOffscreenIndicators);
 state.map.on("resize", updateOffscreenIndicators);
@@ -2878,6 +2910,9 @@ state.map.on("resize", updateOffscreenIndicators);
     });
 addCaptainPlanLayers(state.map, "game-plan");
 updateGameCaptainPlanRoute();
+ensureSquadAliveBanner();
+updateSquadAliveBanner();
+fitMapToVisibleCaptainPlans(false);
     // Contorno de las construcciones
     state.map.addLayer({
       id: "construccion-line",
@@ -2973,7 +3008,12 @@ if (p.kind === "order") {
       el.innerHTML = `<span class="plan-hold-number-badge" style="--plan-hold-color:${p.color}">${p.number}</span>`;
       el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
       el.dataset.inactive = p.active ? "false" : "true";
+      el.dataset.holdSquad = p.squad;
+      el.dataset.holdNumber = String(p.number);
+      el.dataset.holdLat = String(p.lat);
+      el.dataset.holdLng = String(p.lng);
       el.style.opacity = "0";
+      bindHoldMarkerPress(el);
     }
     if (p.kind === "grave") el.textContent = "🪦";
     if (isOwnPlayer) {
@@ -3017,7 +3057,12 @@ if (isOwnPlayer) {
   el.innerHTML = `<span class="plan-hold-number-badge" style="--plan-hold-color:${p.color}">${p.number}</span>`;
   el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
   el.dataset.inactive = p.active ? "false" : "true";
+  el.dataset.holdSquad = p.squad;
+  el.dataset.holdNumber = String(p.number);
+  el.dataset.holdLat = String(p.lat);
+  el.dataset.holdLng = String(p.lng);
   el.style.opacity = "0";
+  bindHoldMarkerPress(el);
 } else if (p.kind === "enemy") {
   el.innerHTML = ENEMY_ICON;
   el.title = "Enemigo";
@@ -3064,16 +3109,6 @@ const candidates = [];
       id.startsWith(`captain-order-${state.team}-`);
     const isPlanHoldAnchor = id.startsWith("captain-plan-hold-");
 
-    // Las posiciones tácticas inactivas solo se dibujan en su ubicación real
-    // cuando están dentro del área visible; nunca generan miniaturas en los bordes.
-    if (isPlanHoldAnchor && marker.getElement()?.dataset.inactive === "true") {
-      const inactivePoint = state.map.project(marker.getLngLat());
-      const isInsideViewport = inactivePoint.x >= 0 && inactivePoint.x <= width &&
-        inactivePoint.y >= 0 && inactivePoint.y <= height;
-      marker.getElement().style.opacity = isInsideViewport ? "0.38" : "0";
-      continue;
-    }
-
     // Posición propia, órdenes visibles y posiciones tácticas numeradas.
     if (!isOwnPosition && !isSquadOrder && !isPlanHoldAnchor) continue;
 
@@ -3107,7 +3142,14 @@ const visibleRatio =
 const largeMarkerVisible = visibleRatio >= 0.20;
 
 // Nunca mostrar el grande y la miniatura simultáneamente.
-originalElement.style.opacity = isPlanHoldAnchor ? "0" : (largeMarkerVisible ? "" : "0");
+if (isPlanHoldAnchor) {
+  originalElement.style.opacity = largeMarkerVisible
+    ? (originalElement.dataset.inactive === "true" ? "0.38" : "1")
+    : "0";
+  originalElement.style.pointerEvents = largeMarkerVisible ? "auto" : "none";
+} else {
+  originalElement.style.opacity = largeMarkerVisible ? "" : "0";
+}
 
 if (largeMarkerVisible) continue;
 
@@ -4107,7 +4149,7 @@ $("captain-confirm-start-btn").addEventListener("click", confirmCaptainStart);
 $("enemy-mark-btn").addEventListener("click", armEnemyMark);
 $("help-mark-btn").addEventListener("click", markHelp);
 $("locate-btn").addEventListener("click", () => {
-  state.mapFollowing = true;
+  state.mapFollowing = false;
   if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
   state.mapFollowResumeTimer = null;
   state.placingEnemy = false;
