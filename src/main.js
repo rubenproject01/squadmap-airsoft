@@ -86,6 +86,8 @@ const state = {
   mapFollowResumeTimer: null,
   lastFollowCenter: null,
   planHoldCounts: {},
+  planHoldSignatures: {},
+  planMapFocusHoldPoint: null,
   pendingSquadHoldFit: null,
   mapClick: null,
   placingEnemy: false,
@@ -851,10 +853,19 @@ const [infoSnap, captainsSnap, squadsSnap, plansSnap] =
 state.captainPlans = plansSnap
   ? plansSnap.val() || {}
   : {};
+state.planMapFocusHoldPoint = null;
+state.pendingSquadHoldFit = null;
+state.lastFollowCenter = null;
 for (const squad of PLAN_SQUADS) {
   const initialPoints = getCaptainPlanPoints(state.captainPlans[squad]);
   state.planDrafts[squad] = initialPoints;
-  state.planHoldCounts[squad] = getHoldPointIndexes(initialPoints).length;
+  const holdIndexes = getHoldPointIndexes(initialPoints);
+  state.planHoldCounts[squad] = holdIndexes.length;
+  const lastHoldIndex = holdIndexes.at(-1);
+  const lastHold = lastHoldIndex == null ? null : initialPoints[lastHoldIndex];
+  state.planHoldSignatures[squad] = lastHold
+    ? `${lastHoldIndex}:${lastHold.lat}:${lastHold.lng}`
+    : "";
 }
   state.captains = captainsSnap.val() || {};
   state.squads = squadsSnap.val() || {};
@@ -996,15 +1007,23 @@ function subscribeGame() {
       const incomingPlans = s.val() || {};
       for (const squad of PLAN_SQUADS) {
         const incomingPoints = getCaptainPlanPoints(incomingPlans[squad]);
-        const nextHoldCount = getHoldPointIndexes(incomingPoints).length;
-        const previousHoldCount = state.planHoldCounts[squad];
-        if (previousHoldCount != null && nextHoldCount > previousHoldCount &&
+        const holdIndexes = getHoldPointIndexes(incomingPoints);
+        const nextHoldCount = holdIndexes.length;
+        const newestHoldIndex = holdIndexes.at(-1);
+        const newestHold = newestHoldIndex == null ? null : incomingPoints[newestHoldIndex];
+        const nextSignature = newestHold
+          ? `${newestHoldIndex}:${newestHold.lat}:${newestHold.lng}`
+          : "";
+        const previousSignature = state.planHoldSignatures[squad];
+        // Detecta tanto un nuevo punto de espera como un punto final movido o
+        // reasignado. El recuento por sí solo no detectaba todos los cambios.
+        if (previousSignature != null && nextSignature && nextSignature !== previousSignature &&
             squad === squadFor(state.uid)) {
-          const newestHoldIndex = getHoldPointIndexes(incomingPoints).at(-1);
-          const newestHold = newestHoldIndex == null ? null : incomingPoints[newestHoldIndex];
-          if (newestHold) fitMapToPlayerAndHoldPoint({ ...newestHold, squad });
+          state.planMapFocusHoldPoint = { ...newestHold, squad };
+          fitMapToPlayerAndHoldPoint(state.planMapFocusHoldPoint);
         }
         state.planHoldCounts[squad] = nextHoldCount;
+        state.planHoldSignatures[squad] = nextSignature;
       }
       state.captainPlans = incomingPlans;
       if (!state.planGamePendingPointSquad) {
@@ -1272,12 +1291,17 @@ function startGps() {
         localStorage.setItem(lastGpsStorageKey(), JSON.stringify({ lat, lng, accuracy, timestamp: fixTime }));
       } catch {}
       if (state.mapFollowing && accuracy <= 50 && Date.now() - fixTime <= 20000 && state.map) {
-        const center = state.map.getCenter();
-        const dLat = (center.lat - lat) * 111320;
-        const dLng = (center.lng - lng) * 111320 * Math.cos(lat * Math.PI / 180);
-        if (Math.hypot(dLat, dLng) >= 5 || !state.lastFollowCenter) {
-          state.map.easeTo({ center: [lng, lat], duration: 550, ...(state.map.getZoom() < 16 ? { zoom: 16 } : {}) });
-          state.lastFollowCenter = { lat, lng };
+        const last = state.lastFollowCenter;
+        const dLat = last ? (last.lat - lat) * 111320 : Infinity;
+        const dLng = last ? (last.lng - lng) * 111320 * Math.cos(lat * Math.PI / 180) : Infinity;
+        if (Math.hypot(dLat, dLng) >= 8 || !last) {
+          if (state.planMapFocusHoldPoint &&
+              state.planMapFocusHoldPoint.squad === squadFor(state.uid)) {
+            fitMapToPlayerAndHoldPoint(state.planMapFocusHoldPoint, { rememberFocus: false });
+          } else {
+            state.map.easeTo({ center: [lng, lat], duration: 550, ...(state.map.getZoom() < 16 ? { zoom: 16 } : {}) });
+            state.lastFollowCenter = { lat, lng };
+          }
         }
       }
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
@@ -2137,8 +2161,10 @@ function getHoldPointIndexes(points) {
   return indexes;
 }
 
-function fitMapToPlayerAndHoldPoint(holdPoint) {
+function fitMapToPlayerAndHoldPoint(holdPoint, options = {}) {
   if (!holdPoint || !state.map) return false;
+  const rememberFocus = options.rememberFocus !== false;
+  if (rememberFocus) state.planMapFocusHoldPoint = { ...holdPoint };
   const player = state.currentLocation;
   if (!player || !Number.isFinite(Number(player.lat)) || !Number.isFinite(Number(player.lng))) {
     state.pendingSquadHoldFit = { ...holdPoint };
@@ -2150,7 +2176,7 @@ function fitMapToPlayerAndHoldPoint(holdPoint) {
   if (typeof state.map.loaded === "function" && !state.map.loaded()) {
     state.pendingSquadHoldFit = { ...holdPoint };
     state.map.once("load", () => {
-      if (state.pendingSquadHoldFit) fitMapToPlayerAndHoldPoint(state.pendingSquadHoldFit);
+      if (state.pendingSquadHoldFit) fitMapToPlayerAndHoldPoint(state.pendingSquadHoldFit, { rememberFocus: false });
     });
     return false;
   }
@@ -2161,8 +2187,9 @@ function fitMapToPlayerAndHoldPoint(holdPoint) {
   state.map.fitBounds(bounds, {
     padding: { top: 100, right: 90, bottom: 150, left: 90 },
     maxZoom: 17.5,
-    duration: 1000
+    duration: 900
   });
+  state.lastFollowCenter = { lat: Number(player.lat), lng: Number(player.lng) };
   state.pendingSquadHoldFit = null;
   return true;
 }
@@ -2757,8 +2784,13 @@ function makeMap() {
       state.mapFollowResumeTimer = null;
       const loc = state.currentLocation;
       if (loc && loc.accuracy <= 50 && Date.now() - (loc.timestamp || 0) <= 20000 && state.map) {
-        state.map.easeTo({ center: [loc.lng, loc.lat], duration: 700, ...(state.map.getZoom() < 16 ? { zoom: 16 } : {}) });
-        state.lastFollowCenter = { lat: loc.lat, lng: loc.lng };
+        if (state.planMapFocusHoldPoint &&
+            state.planMapFocusHoldPoint.squad === squadFor(state.uid)) {
+          fitMapToPlayerAndHoldPoint(state.planMapFocusHoldPoint, { rememberFocus: false });
+        } else {
+          state.map.easeTo({ center: [loc.lng, loc.lat], duration: 700, ...(state.map.getZoom() < 16 ? { zoom: 16 } : {}) });
+          state.lastFollowCenter = { lat: loc.lat, lng: loc.lng };
+        }
       }
     }, 5000);
   });
