@@ -86,6 +86,7 @@ const state = {
   mapFollowResumeTimer: null,
   lastFollowCenter: null,
   planHoldCounts: {},
+  pendingSquadHoldFit: null,
   mapClick: null,
   placingEnemy: false,
   placingOrder: false,
@@ -998,15 +999,10 @@ function subscribeGame() {
         const nextHoldCount = getHoldPointIndexes(incomingPoints).length;
         const previousHoldCount = state.planHoldCounts[squad];
         if (previousHoldCount != null && nextHoldCount > previousHoldCount &&
-            squad === squadFor(state.uid) && state.currentLocation && state.map) {
-          const newestHold = getHoldPointIndexes(incomingPoints).map(index => incomingPoints[index]).at(-1);
-          if (newestHold) {
-            const bounds = new maplibregl.LngLatBounds(
-              [state.currentLocation.lng, state.currentLocation.lat],
-              [Number(newestHold.lng), Number(newestHold.lat)]
-            );
-            state.map.fitBounds(bounds, { padding: 85, maxZoom: 17.5, duration: 900 });
-          }
+            squad === squadFor(state.uid)) {
+          const newestHoldIndex = getHoldPointIndexes(incomingPoints).at(-1);
+          const newestHold = newestHoldIndex == null ? null : incomingPoints[newestHoldIndex];
+          if (newestHold) fitMapToPlayerAndHoldPoint({ ...newestHold, squad });
         }
         state.planHoldCounts[squad] = nextHoldCount;
       }
@@ -1269,6 +1265,9 @@ function startGps() {
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
       const fixTime = Number(pos.timestamp) || Date.now();
       state.currentLocation = { lat, lng, accuracy, timestamp: fixTime };
+      if (state.pendingSquadHoldFit && squadFor(state.uid) === state.pendingSquadHoldFit.squad) {
+        fitMapToPlayerAndHoldPoint(state.pendingSquadHoldFit);
+      }
       try {
         localStorage.setItem(lastGpsStorageKey(), JSON.stringify({ lat, lng, accuracy, timestamp: fixTime }));
       } catch {}
@@ -2138,6 +2137,36 @@ function getHoldPointIndexes(points) {
   return indexes;
 }
 
+function fitMapToPlayerAndHoldPoint(holdPoint) {
+  if (!holdPoint || !state.map) return false;
+  const player = state.currentLocation;
+  if (!player || !Number.isFinite(Number(player.lat)) || !Number.isFinite(Number(player.lng))) {
+    state.pendingSquadHoldFit = { ...holdPoint };
+    return false;
+  }
+  const holdLat = Number(holdPoint.lat);
+  const holdLng = Number(holdPoint.lng);
+  if (!Number.isFinite(holdLat) || !Number.isFinite(holdLng)) return false;
+  if (typeof state.map.loaded === "function" && !state.map.loaded()) {
+    state.pendingSquadHoldFit = { ...holdPoint };
+    state.map.once("load", () => {
+      if (state.pendingSquadHoldFit) fitMapToPlayerAndHoldPoint(state.pendingSquadHoldFit);
+    });
+    return false;
+  }
+  const bounds = new maplibregl.LngLatBounds(
+    [Number(player.lng), Number(player.lat)],
+    [holdLng, holdLat]
+  );
+  state.map.fitBounds(bounds, {
+    padding: { top: 100, right: 90, bottom: 150, left: 90 },
+    maxZoom: 17.5,
+    duration: 1000
+  });
+  state.pendingSquadHoldFit = null;
+  return true;
+}
+
 async function ensureInitialCaptainPlanProgress() {
   if (!state.game || !state.team || state.captains?.[state.team] !== state.uid) return;
   const writes = [];
@@ -2996,6 +3025,16 @@ const candidates = [];
     const isSquadOrder =
       id.startsWith(`captain-order-${state.team}-`);
     const isPlanHoldAnchor = id.startsWith("captain-plan-hold-");
+
+    // Las posiciones tácticas inactivas solo se dibujan en su ubicación real
+    // cuando están dentro del área visible; nunca generan miniaturas en los bordes.
+    if (isPlanHoldAnchor && marker.getElement()?.dataset.inactive === "true") {
+      const inactivePoint = state.map.project(marker.getLngLat());
+      const isInsideViewport = inactivePoint.x >= 0 && inactivePoint.x <= width &&
+        inactivePoint.y >= 0 && inactivePoint.y <= height;
+      marker.getElement().style.opacity = isInsideViewport ? "0.38" : "0";
+      continue;
+    }
 
     // Posición propia, órdenes visibles y posiciones tácticas numeradas.
     if (!isOwnPosition && !isSquadOrder && !isPlanHoldAnchor) continue;
