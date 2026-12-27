@@ -2662,8 +2662,6 @@ function fitMapToVisibleCaptainPlans(animate = true) {
   const map = state.map;
   if (!map) return;
   if (!map.isStyleLoaded?.()) {
-    // La primera actualización de Firebase puede llegar antes de que MapLibre
-    // termine de cargar. Reintentar al quedar el mapa listo evita perder el encuadre.
     if (!map.__squadPlanFitWaiting) {
       map.__squadPlanFitWaiting = true;
       map.once("idle", () => {
@@ -2674,16 +2672,37 @@ function fitMapToVisibleCaptainPlans(animate = true) {
     return;
   }
 
+  // El encuadre incluye exclusivamente el tramo activo (no transparente)
+  // de cada escuadrón visible. Los borradores y destinos futuros se excluyen.
   const coordinates = [];
   for (const squad of getVisiblePlanSquads()) {
-    const points = state.planGameEditing && squad === state.selectedPlanSquad
-      ? state.planDrafts[squad] || []
-      : getCaptainPlanPoints(state.captainPlans?.[squad]);
-    for (const point of points) {
-      const lng = Number(point?.lng), lat = Number(point?.lat);
-      if (Number.isFinite(lng) && Number.isFinite(lat)) coordinates.push([lng, lat]);
+    const plan = state.captainPlans?.[squad] || {};
+    const points = getCaptainPlanPoints(plan);
+    if (!points.length) continue;
+
+    const holdIndexes = [];
+    for (let i = 0; i < points.length; i++) {
+      if (points[i].action === "hold") holdIndexes.push(i);
+    }
+    if (!holdIndexes.length) continue;
+
+    const activeHoldNumber = Math.max(1, Number(plan.activeHoldNumber) || 1);
+    const activeIndex = holdIndexes[Math.min(activeHoldNumber, holdIndexes.length) - 1];
+    if (!Number.isInteger(activeIndex) || activeIndex < 0) continue;
+
+    const previousHoldIndex = activeHoldNumber > 1
+      ? (holdIndexes[activeHoldNumber - 2] ?? -1)
+      : -1;
+    const segmentStart = Math.max(0, previousHoldIndex);
+    // Incluye el punto de mantener posición que cierra el tramo activo.
+    for (let i = segmentStart; i <= activeIndex; i++) {
+      const point = points[i];
+      if (point && Number.isFinite(point.lng) && Number.isFinite(point.lat)) {
+        coordinates.push([point.lng, point.lat]);
+      }
     }
   }
+
   if (!coordinates.length) return;
 
   map.resize();
@@ -2697,9 +2716,8 @@ function fitMapToVisibleCaptainPlans(animate = true) {
 
   const banner = container.querySelector(".squad-alive-banner");
   const bannerHeight = banner ? banner.getBoundingClientRect().height : 0;
-  // El 80% central se calcula sobre el área útil restante debajo del banner.
-  // Así todos los vértices quedan dentro de ese rectángulo, no solo el centro.
   const usableHeight = Math.max(1, height - bannerHeight);
+  // 80% central: 10% de margen en cada lado del área bajo el banner.
   const horizontal = Math.ceil(width * 0.10);
   const vertical = Math.ceil(usableHeight * 0.10);
   const padding = {
@@ -2711,18 +2729,18 @@ function fitMapToVisibleCaptainPlans(animate = true) {
 
   map.stop();
   if (coordinates.length === 1) {
-    map.jumpTo({ center: coordinates[0], zoom: Math.min(18, Math.max(16, map.getZoom())), padding });
+    map.jumpTo({
+      center: coordinates[0],
+      zoom: Math.min(18, Math.max(16, map.getZoom())),
+      padding
+    });
     return;
   }
 
   const bounds = new maplibregl.LngLatBounds();
   coordinates.forEach(coord => bounds.extend(coord));
   const camera = map.cameraForBounds(bounds, { padding, maxZoom: 18 });
-  if (camera) {
-    // Sin transición ni recentrado posterior al jugador: aplicar el encuadre
-    // completo de las rutas en el mismo ciclo de actualización.
-    map.jumpTo(camera);
-  }
+  if (camera) map.jumpTo(camera);
 }
 
 function ensureSquadAliveBanner() {
@@ -3147,9 +3165,9 @@ const candidates = [];
     const isSquadOrder =
       id.startsWith(`captain-order-${state.team}-`);
 
-    // Solo la posición propia y las órdenes usan indicadores de borde.
-    // Los puntos de mantener posición parpadean en su ubicación real del mapa.
-    if (!isOwnPosition && !isSquadOrder) continue;
+    // No crear una miniatura adicional para la posición GPS propia.
+    // Los indicadores de borde de las órdenes de escuadrón se conservan.
+    if (!isSquadOrder) continue;
 
 const position = marker.getLngLat();
 const point = state.map.project(position);

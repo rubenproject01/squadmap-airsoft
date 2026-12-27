@@ -836,9 +836,10 @@ body {
 .squad-alive-count.squad-beta { background: #c7a747; color: #211a06; }
 .squad-alive-count.squad-charlie { background: #8b6bb1; color: #fff; }
 .plan-hold-anchor-marker[data-inactive="true"] { opacity: .38 !important; }
-.hold-anchor-awaiting { animation: hold-anchor-pulse 1.15s ease-in-out infinite; }
-.hold-anchor-acknowledged { animation: none; }
+.hold-anchor-awaiting { animation: none; }
+.hold-anchor-awaiting .plan-hold-number-badge { animation: hold-anchor-pulse 1.15s ease-in-out infinite; }
+.hold-anchor-acknowledged .plan-hold-number-badge { animation: none; }
 @keyframes hold-anchor-pulse {
-  0%, 100% { transform: scale(1); filter: brightness(1); }
-  50% { transform: scale(1.22); filter: brightness(1.8); box-shadow: 0 0 0 7px #f4df3980, 0 2px 8px #000b; }
+  0%, 100% { transform: scale(1); filter: brightness(1); box-shadow: 0 1px 4px #000b; }
+  50% { transform: scale(1.2); filter: brightness(1.8); box-shadow: 0 0 0 7px #f4df3980, 0 2px 8px #000b; }
 }
