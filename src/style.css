@@ -1111,3 +1111,11 @@ body {
   flex: 0 0 18px;
   text-align: center;
 }
+/* El resultado de partida solo aparece cuando se abre el diálogo */
+dialog.game-result-dialog:not([open]) {
+  display: none;
+}
+
+dialog.game-result-dialog[open] {
+  display: block;
+}
