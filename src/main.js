@@ -2857,8 +2857,11 @@ function updateSquadAliveBanner() {
   }).join(`<i aria-hidden="true">·</i>`);
 
   const captainStatus = captainUid
-    ? `<span class="captain-banner-status" style="color:${captainDead ? "#ff5555" : "#7ee09b"}">
+    ? `<span class="captain-banner-status ${captainDead ? "is-dead" : "is-alive"}">
         CAPITÁN ${captainDead ? "ELIMINADO" : "VIVO"}
+        <span class="captain-badge"
+              title="Capitán"
+              aria-label="Capitán">C</span>
       </span>`
     : "";
 
