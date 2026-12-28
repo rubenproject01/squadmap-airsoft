@@ -1021,10 +1021,10 @@ body {
     min-height: 50px;
   }
 }
-.status .pending {
+#captain-start-status .pending {
   color: #ffd700;
 }
 
-.status .confirmed {
+#captain-start-status .confirmed {
   color: #28c76f;
 }
