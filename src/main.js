@@ -713,7 +713,14 @@ if (me && me.team !== state.team) {
     onValue(dbRef(`games/${g}/startConfirmations`), (s) => {
       state.startConfirmations = s.val() || {};
       renderCaptainStartStatus();
+      maybeStartCaptainCountdown().catch((e) => toast(`No se pudo preparar la cuenta atrás: ${e.message}`));
     }, (e) => toast(`Error leyendo confirmaciones: ${e.message}`)),
+  );
+  state.lobbyUnsubs.push(
+    onValue(dbRef(`games/${g}/startControl/countdown`), (s) => {
+      const countdown = s.val();
+      if (countdown?.endsAt) beginCaptainCountdown(Number(countdown.endsAt));
+    }, (e) => toast(`Error leyendo cuenta atrás: ${e.message}`)),
   );
   state.lobbyUnsubs.push(
     onValue(
@@ -1172,6 +1179,56 @@ async function confirmCaptainStart() {
     toast(`No se pudo confirmar: ${e.message}`);
   }
 }
+
+async function maybeStartCaptainCountdown() {
+  if (state.startConfirmations?.red?.confirmed !== true ||
+      state.startConfirmations?.blue?.confirmed !== true ||
+      !state.game) return;
+  const countdownRef = dbRef(`games/${state.game}/startControl/countdown`);
+  const result = await runTransaction(countdownRef, (current) => {
+    if (current) return;
+    const now = Date.now();
+    return { endsAt: now + 5000, createdAt: now };
+  }, { applyLocally: false });
+  if (result.snapshot?.exists()) {
+    const endsAt = Number(result.snapshot.val()?.endsAt);
+    if (endsAt) beginCaptainCountdown(endsAt);
+  }
+}
+
+function beginCaptainCountdown(endsAt) {
+  if (!Number.isFinite(endsAt) || state.started || state.gameOver) return;
+  if (state.startCountdownEndsAt === endsAt && state.startCountdownTimer) return;
+  if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
+  if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
+  state.startCountdownEndsAt = endsAt;
+  const status = $("captain-start-status");
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    if (status) status.textContent = seconds > 0
+      ? `¡Confirmados los dos equipos! La partida comienza en ${seconds}…`
+      : "Iniciando partida…";
+    if (seconds <= 0 && state.startCountdownInterval) {
+      clearInterval(state.startCountdownInterval);
+      state.startCountdownInterval = null;
+    }
+  };
+  tick();
+  state.startCountdownInterval = setInterval(tick, 200);
+  state.startCountdownTimer = setTimeout(async () => {
+    state.startCountdownTimer = null;
+    if (state.started || !state.game) return;
+    try {
+      await update(dbRef(`games/${state.game}/info`), {
+        status: "active",
+        startedAt: endsAt,
+      });
+    } catch (e) {
+      toast(`No se pudo iniciar la partida: ${e.message}`);
+    }
+  }, Math.max(0, endsAt - Date.now()));
+}
+
 
 function updateCaptainOrderControls() {
   const controls = $("captain-order-controls");
