@@ -1111,3 +1111,52 @@ body {
   flex: 0 0 18px;
   text-align: center;
 }
+.result-player-marker {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--result-player-color);
+  border: 1.5px solid rgba(255,255,255,.9);
+}
+
+.result-player-marker.own {
+  border: 2px solid #fff;
+}
+
+.result-player-star {
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  z-index: 1;
+}
+
+.result-player-dead {
+  background: transparent;
+  border: none;
+  font-size: 17px;
+}
+
+#game-result-survivors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.result-player-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 0;
+}
+
+.result-player-name {
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+}
