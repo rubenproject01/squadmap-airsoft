@@ -1160,3 +1160,6 @@ body {
   overflow-wrap: anywhere;
   font-size: .9rem;
 }
+#game-result-dialog:not([open]) {
+  display: none !important;
+}
