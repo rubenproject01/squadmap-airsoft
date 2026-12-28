@@ -426,7 +426,8 @@ body {
 }
 
 /* Créditos de OpenStreetMap discretos, sin botón de información */
-#map .maplibregl-ctrl-attrib {
+#map .maplibregl-ctrl-attrib,
+#planning-map .maplibregl-ctrl-attrib {
   font-size: 4px;
   line-height: 1.2;
   padding: 2px 5px;

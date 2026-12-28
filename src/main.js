@@ -2051,7 +2051,7 @@ function makePlanningMap() {
     zoom: 16,
     minZoom: 10,
     maxZoom: 19,
-    attributionControl: true,
+    attributionControl: { compact: false },
     style: {
       version: 8,
       sources: {
