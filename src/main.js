@@ -3024,7 +3024,10 @@ function refreshHoldAnchorAcknowledgements() {
     el.classList.toggle("hold-anchor-active", active);
     el.classList.toggle("hold-anchor-acknowledged", acknowledged);
     el.classList.toggle("hold-anchor-awaiting", active && !acknowledged);
-
+el.style.setProperty(
+  "--plan-hold-color",
+  SQUAD_COLORS[squad] || "#ffffff"
+);
     // Al confirmar la posición, sustituir el número parpadeante por
     // el mismo escudo que utiliza el botón de planificación táctica.
     const confirmedIcon = tacticalActionSvg("hold");
