@@ -2534,10 +2534,6 @@ function renderCaptainPlanEditor() {
   const isCaptain = state.captains?.[state.team] === state.uid;
   if (!isCaptain) {
     controls.innerHTML = `
-      <div class="plan-readonly">
-        Puedes consultar los tres planes de tu equipo.
-        Cuando comience la partida, solo verás el recorrido de tu escuadrón.
-      </div>
     `;
     status.textContent = "Planes compartidos en tiempo real.";
     return;
