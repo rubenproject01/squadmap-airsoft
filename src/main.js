@@ -2248,13 +2248,25 @@ async function persistCaptainPlan(squad) {
   };
   const existingProgress = Number(previousPlan.activeHoldNumber);
   if (state.started) {
-    // Al crear la primera posición de una ruta nueva, activarla directamente.
-    payload.activeHoldNumber = previousHoldCount === 0
-      ? 1
-      : Number.isInteger(existingProgress) && existingProgress >= 1
-        ? Math.min(existingProgress, holdCount)
-        : 1;
+    // Al añadir una nueva posición de aguantar, activar inmediatamente
+    // esa posición para que el escuadrón siga el destino recién creado.
+    const addedHoldPosition = holdCount > previousHoldCount &&
+      points[points.length - 1]?.action === "hold";
+    payload.activeHoldNumber = addedHoldPosition
+      ? holdCount
+      : previousHoldCount === 0
+        ? 1
+        : Number.isInteger(existingProgress) && existingProgress >= 1
+          ? Math.min(existingProgress, holdCount)
+          : 1;
     state.selectedPlanSquad = squad;
+
+    if (addedHoldPosition) {
+      state.planGamePendingPointSquad = null;
+      state.planGameToolsVisible = false;
+      state.planGamePlacingSquad = null;
+      if (state.map) state.map.getCanvas().style.cursor = "";
+    }
   } else if (Number.isInteger(existingProgress) && existingProgress >= 1) {
     payload.activeHoldNumber = Math.min(existingProgress, holdCount);
   }
