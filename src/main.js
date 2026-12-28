@@ -1161,7 +1161,7 @@ function renderCaptainStartStatus() {
   if (!status || !button) return;
   const red = state.startConfirmations?.red?.confirmed === true;
   const blue = state.startConfirmations?.blue?.confirmed === true;
-  status.textContent = `Confirmaciones: Navy SEALs ${red ? "✓ confirmado" : "pendiente"} · Army Rangers ${blue ? "✓ confirmado" : "pendiente"}`;
+  status.textContent = `Navy SEALs ${red ? "✓ confirmado" : "pendiente confirmar"}\nArmy Rangers ${blue ? "✓ confirmado" : "pendiente confirmar"}`;
   const isCaptain = state.captains?.[state.team] === state.uid;
   const confirmed = state.startConfirmations?.[state.team]?.confirmed === true;
   button.classList.toggle("hidden", !isCaptain);
