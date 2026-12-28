@@ -133,6 +133,7 @@
           <p class="muted"><strong id="logged-player-name"></strong></p>
 
           <button id="menu-join-btn" class="primary full-button" type="button">Entrar en partida</button>
+          <button id="menu-create-btn" class="primary full-button hidden" type="button">Crear partida</button>
           <button id="menu-stats-btn" class="secondary full-button" type="button">Estadísticas del jugador</button>
           <button id="menu-plan-btn" class="secondary full-button" type="button">Crear plan táctico</button>
           <button id="change-password-btn" class="quiet full-button" type="button">Cambiar contraseña</button>
@@ -254,13 +255,13 @@
         <div class="admin-top">
           <div>
             <span class="eyebrow">SQUADMAP · CONTROL</span>
-            <h1>Panel de administración</h1>
+            <h1 id="admin-title">Panel de administración</h1>
             <p id="admin-identity" class="muted"></p>
           </div>
           <button id="admin-logout-btn" class="quiet" type="button">Salir</button>
         </div>
 
-        <section class="admin-section">
+        <section id="admin-requests-section" class="admin-section">
           <h2>Solicitudes de registro</h2>
           <div id="requests-list" class="admin-list">Cargando solicitudes…</div>
         </section>
@@ -310,7 +311,7 @@
         </section>
 
         <p class="hint">
-          Antes de acceder, el administrador puede cambiar jugadores y asignar ambos capitanes.
+          Antes de acceder, el organizador puede cambiar jugadores y asignar ambos capitanes.
           Participar como jugador es opcional. El inicio se activa cuando ambos capitanes confirman.
         </p>
       </section>
