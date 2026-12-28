@@ -902,7 +902,7 @@ updateGameCaptainPlanRoute();
         applyLocalDeathState();
         if (navigator.onLine) flushPendingDeath();
       }
-      $("gps-status").textContent = "Muerto en esta partida";
+      $("gps-status").textContent = "Estás muerto";
       toast("Sigues eliminado en esta partida.");
       return;
     }
@@ -3622,7 +3622,7 @@ function applyLocalDeathState() {
     state.watchId = null;
   }
   $("player-label").textContent = `${state.name} · MUERTO`;
-  $("gps-status").textContent = "Muerto en esta partida";
+  $("gps-status").textContent = "Estás muerto";
   $("leave-btn").textContent = "Muerto ✓";
   $("leave-btn").classList.add("death-confirmed");
   $("leave-btn").disabled = true;
