@@ -3,6 +3,8 @@ document.getElementById("current-year").textContent =
 
 import maplibregl from "maplibre-gl";
 import { FIELD } from "./field.js";
+import { createSoloPlan } from "./solo-plan.js";
+import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
 import {
   initializeFirebase,
   createPlayerAccount,
@@ -294,6 +296,9 @@ function showOnly(id) {
   $("show-admin-btn").classList.toggle("hidden", id !== "setup-panel");
   [
     "setup-panel",
+    "join-panel",
+    "stats-panel",
+    "soloplan-panel",
     "register-panel",
     "password-panel",
     "admin-login-panel",
@@ -313,6 +318,9 @@ function clearPlayerSession() {
   state.name = "";
   state.game = "";
   state.team = "";
+  $("game-code").value = "";
+  $("setup-error").textContent = "";
+  $("stats-list").innerHTML = "";
   $("player-login-form").classList.remove("hidden");
   $("player-session").classList.add("hidden");
   $("player-password").value = "";
@@ -671,6 +679,7 @@ function enterLobby() {
   $("lobby-title").textContent = `Partida ${state.game}`;
   showOnly("lobby-panel");
   showLobbyScreen("home");
+  if (!state.adminInLobby && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
   makePlanningMap();
   const g = state.game;
   state.lobbyUnsubs.push(
@@ -928,6 +937,7 @@ for (const squad of PLAN_SQUADS) {
   try { hasPendingLocalDeath = !!localStorage.getItem(pendingDeathStorageKey()); } catch {}
   state.dead = hasPendingLocalDeath || (ownSnap.exists() && ownSnap.val()?.dead === true);
   state.started = true;
+  if (!state.adminInLobby && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
   state.planGameEditing = false;
   state.planGamePlacingSquad = null;
   state.planGameToolsVisible = false;
@@ -4528,6 +4538,60 @@ $("back-from-password-btn").addEventListener("click", () =>
   showOnly("setup-panel"),
 );
 $("join-btn").addEventListener("click", joinGame);
+
+/* Menú de jugador */
+let soloPlan = null;
+
+async function openStats() {
+  const uid = state.uid;
+  const status = $("stats-status");
+  const list = $("stats-list");
+  showOnly("stats-panel");
+  status.textContent = "Cargando estadísticas…";
+  list.innerHTML = "";
+  try {
+    const s = await loadPlayerStats(uid);
+    if (state.uid !== uid) return;
+    status.textContent = s.played
+      ? "Partidas con resultado registradas en tu cuenta."
+      : "Todavía no hay partidas con resultado registradas.";
+    list.innerHTML = [
+      ["Partidas jugadas", s.played],
+      ["Victorias", s.wins],
+      ["Derrotas", s.losses],
+      ["Empates", s.draws],
+      ["Terminadas con vida", s.survived],
+      ["Eliminado", s.eliminated],
+      ["Duración total de las partidas", formatMatchDuration(s.durationMs)],
+    ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+  } catch (e) {
+    console.error("Error cargando estadísticas:", e);
+    status.textContent = "No se pudieron cargar las estadísticas. Comprueba la conexión.";
+  }
+}
+
+function openSoloPlan() {
+  showOnly("soloplan-panel");
+  soloPlan ??= createSoloPlan({
+    maplibregl, FIELD, toast,
+    squads: PLAN_SQUADS,
+    actions: TACTICAL_ACTIONS,
+    getPoints: getCaptainPlanPoints,
+    addPlanLayers: addCaptainPlanLayers,
+    buildFeatures: buildCaptainPlanFeatures,
+    orderLayers: applyFieldLayerOrder,
+    actionSvg: tacticalActionSvg,
+  });
+  soloPlan.open(state.uid);
+}
+
+$("menu-join-btn").addEventListener("click", () => showOnly("join-panel"));
+$("menu-stats-btn").addEventListener("click", openStats);
+$("menu-plan-btn").addEventListener("click", openSoloPlan);
+$("download-plan-btn").addEventListener("click", () => soloPlan?.download());
+for (const id of ["back-from-join-btn", "back-from-stats-btn", "back-from-soloplan-btn"]) {
+  $(id).addEventListener("click", () => showOnly("setup-panel"));
+}
 $("choose-red-btn").addEventListener("click", () => chooseTeam("red"));
 $("choose-blue-btn").addEventListener("click", () => chooseTeam("blue"));
 $("back-from-team-btn").addEventListener("click", () => {

@@ -1119,3 +1119,22 @@ dialog.game-result-dialog:not([open]) {
 dialog.game-result-dialog[open] {
   display: block;
 }
+
+/* Menú de jugador */
+#solo-planning-map {
+  width: 100%;
+  height: min(45vh, 430px);
+  min-height: 300px;
+  margin-top: 12px;
+  border-radius: 13px;
+  overflow: hidden;
+  background: #26382e;
+}
+.stats-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #ffffff20;
+}
+.stats-list dd { margin: 0; font-weight: 700; }
