@@ -315,27 +315,41 @@
 
         <div id="lobby-teams" class="lobby-teams"></div>
 
-        <section class="admin-section">
-          <div id="captain-controls" class="hidden">
-            <h2>Organizar escuadras</h2>
-            <div id="captain-assignments"></div>
-            <button id="captain-confirm-start-btn" class="primary" type="button">Confirmar inicio de partida</button>
+        <section id="lobby-home" class="admin-section lobby-home">
+          <h2>Preparación del equipo</h2>
+          <div class="lobby-navigation">
+            <button id="open-squads-screen-btn" class="primary lobby-nav-button" type="button">Organizar escuadrones</button>
+            <button id="open-plan-screen-btn" class="primary lobby-nav-button" type="button">Plan táctico</button>
           </div>
-          <p id="captain-start-status" class="admin-status" role="status">Confirmaciones: Navy SEALs pendiente · Army Rangers pendiente</p>
+          <div id="lobby-confirmation-area">
+            <button id="captain-confirm-start-btn" class="primary full-button hidden" type="button">Confirmar preparación</button>
+            <p id="captain-start-status" class="admin-status" role="status">Confirmaciones: Navy SEALs pendiente · Army Rangers pendiente</p>
+          </div>
         </section>
 
-<section id="captain-plan-section" class="admin-section captain-plan-section hidden">
-  <h2>Plan táctico del equipo</h2>
-  <p class="muted" id="captain-plan-help">
-    Consulta los recorridos de los tres escuadrones.
-  </p>
+        <section id="lobby-squads-screen" class="admin-section lobby-subscreen hidden">
+          <div class="admin-top lobby-subscreen-header">
+            <h2>Organizar escuadrones</h2>
+            <button id="back-from-squads-screen-btn" class="quiet" type="button">Volver</button>
+          </div>
+          <p id="squad-screen-help" class="muted"></p>
+          <div id="captain-assignments"></div>
+        </section>
 
-  <div id="planning-map" aria-label="Mapa de planificación táctica"></div>
-
-  <div id="captain-plan-controls"></div>
-
-  <p id="captain-plan-status" class="admin-status" role="status"></p>
-</section>
+        <section id="lobby-plan-screen" class="admin-section lobby-subscreen hidden">
+          <div class="admin-top lobby-subscreen-header">
+            <h2>Plan táctico</h2>
+            <button id="back-from-plan-screen-btn" class="quiet" type="button">Volver</button>
+          </div>
+          <section id="captain-plan-section" class="captain-plan-section hidden">
+            <p class="muted" id="captain-plan-help">
+              Consulta los recorridos de los tres escuadrones.
+            </p>
+            <div id="planning-map" aria-label="Mapa de planificación táctica"></div>
+            <div id="captain-plan-controls"></div>
+            <p id="captain-plan-status" class="admin-status" role="status"></p>
+          </section>
+        </section>
 
         <p id="lobby-status" class="admin-status" role="status"></p>
       </section>
