@@ -266,7 +266,7 @@
           <div id="requests-list" class="admin-list">Cargando solicitudes…</div>
         </section>
 
-        <section class="admin-section">
+        <section id="admin-create-section" class="admin-section">
           <h2>Crear partida</h2>
           <label>Código
             <input id="new-game-code" maxlength="32" placeholder="Ej. CAMPO01" />
@@ -275,10 +275,10 @@
           <p id="create-game-status" class="admin-status" role="status"></p>
         </section>
 
-<section class="admin-section">
+<section id="admin-control-section" class="admin-section">
   <h2>Control de partida</h2>
 
-  <label>Seleccionar partida
+  <label id="admin-game-picker">Seleccionar partida
     <select id="admin-game-code">
       <option value="">Cargando partidas...</option>
     </select>
