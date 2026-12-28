@@ -1023,6 +1023,7 @@ function subscribeGame() {
       updateGameCaptainPlanRoute();
       renderTeamPlayerMarkers();
       updateSquadAliveBanner();
+      renderCaptainPlanGameControls();
     }),
   );
   // Los jugadores normales escuchan solo su escuadrón. El capitán escucha
@@ -1057,6 +1058,7 @@ renderTeamPlayerMarkers();
 updateSquadAliveBanner();
 updateCaptainDeathAlert();
 refreshHoldAnchorAcknowledgements();
+renderCaptainPlanGameControls();
     }),
   );
   // Las marcas se consultan únicamente en la rama del equipo del jugador.
@@ -2238,6 +2240,7 @@ async function persistCaptainPlan(squad) {
   }
 
   const previousPlan = state.captainPlans[squad] || {};
+  const previousHoldCount = getHoldPointIndexes(getCaptainPlanPoints(previousPlan)).length;
   const payload = {
     points,
     updatedAt: Date.now(),
@@ -2245,9 +2248,13 @@ async function persistCaptainPlan(squad) {
   };
   const existingProgress = Number(previousPlan.activeHoldNumber);
   if (state.started) {
-    payload.activeHoldNumber = Number.isInteger(existingProgress) && existingProgress >= 1
-      ? Math.min(existingProgress, holdCount)
-      : 1;
+    // Al crear la primera posición de una ruta nueva, activarla directamente.
+    payload.activeHoldNumber = previousHoldCount === 0
+      ? 1
+      : Number.isInteger(existingProgress) && existingProgress >= 1
+        ? Math.min(existingProgress, holdCount)
+        : 1;
+    state.selectedPlanSquad = squad;
   } else if (Number.isInteger(existingProgress) && existingProgress >= 1) {
     payload.activeHoldNumber = Math.min(existingProgress, holdCount);
   }
@@ -2642,6 +2649,12 @@ function renderCaptainPlanGameControls() {
       <button type="button" class="quiet" data-game-plan-history="redo" ${redoDisabled ? "disabled" : ""}><span aria-hidden="true">↷</span> Adelante</button>
     </div>`;
   const squadButtons = PLAN_SQUADS.map(value => {
+    const alivePlayers = Object.keys(state.squads || {}).filter(uid =>
+      squadFor(uid) === value &&
+      !!state.teamPlayerData?.[uid] &&
+      state.teamPlayerData[uid]?.dead !== true
+    ).length;
+    if (alivePlayers === 0) return "";
     const progress = getActiveHoldNumber(value);
     const placing = state.planGamePlacingSquad === value;
     return `<button type="button" class="plan-game-squad-button squad-${value} ${value === squad ? "active" : ""} ${placing ? "placing" : ""}" data-game-plan-squad="${value}" aria-pressed="${value === squad ? "true" : "false"}">
