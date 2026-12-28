@@ -3783,7 +3783,7 @@ const playerRows = players.map(player => {
   const color = team === "red" ? "#ef4444" : "#2388d1";
 
   const marker = dead
-    ? `<span class="result-player-marker result-player-dead">🪦</span>`
+? `<span class="result-player-marker result-player-dead">🏅</span>`
     : `<span class="result-player-marker ${isOwnPlayer ? "own" : ""}" style="--result-player-color:${color}">
         ${isOwnPlayer ? '<span class="result-player-star">★</span>' : ""}
       </span>`;
