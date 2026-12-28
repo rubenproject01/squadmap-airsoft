@@ -925,8 +925,9 @@ async function publishPresence() {
     `games/${state.game}/teamPlayers/${state.team}/${state.uid}`
   );
 
-  // 1. Publicar primero el jugador
-  await set(r, {
+  // 1. Actualizar presencia sin sobrescribir datos persistentes del jugador.
+  // En particular, conservar holdAcknowledgements al reconectar.
+  await update(r, {
     uid: state.uid,
     name: state.name,
     team: state.team,
