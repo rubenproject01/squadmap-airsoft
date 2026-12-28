@@ -210,6 +210,9 @@ function squadBadgeSvg(squad) {
 }
 
 function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
+// Jugadores del equipo que están en la partida. No todos tienen escuadrón
+// guardado: quien no lo tenga cuenta como Alfa (ver squadFor).
+function gameMemberUids() { return Object.keys(state.teamPlayerData || {}); }
 function applySquadTheme() {
   const squad = squadFor(state.uid);
   const tint = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
@@ -1100,6 +1103,7 @@ function subscribeGame() {
   unsub(state.gameUnsubs);
 
   const g = state.game;
+  state.teamPlayerData = {};
   state.gameUnsubs.push(
     onValue(dbRef(".info/serverTimeOffset"), (s) => {
       serverTimeOffset = Number(s.val()) || 0;
@@ -1215,6 +1219,7 @@ function subscribeGame() {
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/teamPlayers/${state.team}`), (s) => {
 state.teamPlayerData = s.val() || {};
+updateGameCaptainPlanRoute();
 renderTeamPlayerMarkers();
 updateSquadAliveBanner();
 updateCaptainDeathAlert();
@@ -2125,7 +2130,7 @@ function updateGameCaptainPlanRoute() {
   const isCaptain = state.captains?.[state.team] === state.uid;
   const ownSquad = squadFor(state.uid);
 const populatedSquads = PLAN_SQUADS.filter(squad =>
-  Object.values(state.squads || {}).includes(squad)
+  gameMemberUids().some(uid => squadFor(uid) === squad)
 );
 
 const visibleSquads = isCaptain
@@ -2863,7 +2868,7 @@ function renderCaptainPlanGameControls() {
       <button type="button" class="quiet" data-game-plan-history="redo" ${redoDisabled ? "disabled" : ""}><span aria-hidden="true">↷</span> Adelante</button>
     </div>`;
   const squadButtons = PLAN_SQUADS.map(value => {
-    const alivePlayers = Object.keys(state.squads || {}).filter(uid =>
+    const alivePlayers = gameMemberUids().filter(uid =>
       squadFor(uid) === value &&
       !!state.teamPlayerData?.[uid] &&
       state.teamPlayerData[uid]?.dead !== true
@@ -3090,13 +3095,12 @@ function updateSquadAliveBanner() {
   const target = container.querySelector(".squad-alive-banner-content");
   if (!target) return;
 
-  const roster = state.squads || {};
   const players = state.teamPlayerData || {};
   const captainUid = state.captains?.[state.team];
   const captainDead = captainUid && players[captainUid]?.dead === true;
 
   const squadCounts = PLAN_SQUADS.map(squad => {
-    const members = Object.keys(roster).filter(uid => squadFor(uid) === squad);
+    const members = gameMemberUids().filter(uid => squadFor(uid) === squad);
     const total = members.length;
     const alive = members.filter(uid => players[uid]?.dead !== true).length;
 
