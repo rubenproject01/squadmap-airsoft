@@ -828,11 +828,6 @@ function renderLobby() {
   }
 
   const squadHelp = $("squad-screen-help");
-  if (squadHelp) {
-    squadHelp.textContent = captain
-      ? "Asigna cada jugador a Alfa, Beta o Charlie."
-      : "Consulta la distribución de escuadras. Solo el capitán puede modificarla.";
-  }
   updateLobbyNavigationButtons();
   // El editor táctico es pesado: no reconstruir sus controles mientras
   // la pantalla de planificación está cerrada (por ejemplo, al actualizar presencia).
