@@ -1895,10 +1895,10 @@ function addCaptainPlanLayers(map, prefix) {
     paint: {
       "circle-radius": 11.475,
       "circle-color": "#17231b",
-      "circle-opacity": ["case", ["==", ["get", "pending"], true], 0.16, 0.82],
+      "circle-opacity": ["case", ["==", ["get", "pending"], true], 0, 0.82],
       "circle-stroke-color": squadColor,
       "circle-stroke-width": 2.25,
-      "circle-stroke-opacity": ["case", ["==", ["get", "pending"], true], 0.2, 0.86]
+      "circle-stroke-opacity": ["case", ["==", ["get", "pending"], true], 0, 0.86]
     }
   });
 
