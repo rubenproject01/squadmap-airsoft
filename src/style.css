@@ -836,31 +836,27 @@ body {
 .squad-alive-count.squad-alfa { background: #4f9d69; color: #07180d; }
 .squad-alive-count.squad-beta { background: #c7a747; color: #211a06; }
 .squad-alive-count.squad-charlie { background: #8b6bb1; color: #fff; }
-/* Solo se muestra el icono de mantener posición activo */
-/* Solo se muestra el icono de mantener posición activo */
-.plan-hold-anchor-marker[data-inactive="true"] {
-  display: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  animation: none !important;
-}
+
 .hold-anchor-awaiting { animation: none; }
 .hold-anchor-active.hold-anchor-awaiting .plan-hold-number-badge { animation: hold-anchor-pulse 1.15s ease-in-out infinite; }
 .hold-anchor-acknowledged .plan-hold-number-badge { animation: none; }
 /* Solo se muestra el icono de mantener posición activo */
-.plan-hold-anchor-marker[data-inactive="true"] {
-  display: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  animation: none !important;
+.plan-hold-anchor-marker {
+  width: 25.6px;
+  height: 25.6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  pointer-events: auto;
+  background: #17231b !important;
+  border: 1.6px solid var(--plan-hold-color, #fff);
+  border-radius: 50%;
+  box-shadow: 0 2px 8px #000b;
+  cursor: pointer;
+  z-index: 20;
 }
-/* Solo se muestra el icono de mantener posición activo */
-.plan-hold-anchor-marker[data-inactive="true"] {
-  display: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  animation: none !important;
-}
+
 @keyframes hold-anchor-pulse {
   0%, 100% { transform: scale(1); filter: brightness(1); box-shadow: 0 1px 4px #000b; }
   50% { transform: scale(1.2); filter: brightness(1.8); box-shadow: 0 0 0 7px #f4df3980, 0 2px 8px #000b; }
@@ -967,11 +963,11 @@ body {
 /* Icono de escudo en la posición confirmada: mismo dibujo que el botón táctico. */
 .plan-hold-anchor-marker > svg {
   display: block;
-  width: 21px;
-  height: 21px;
-  flex: 0 0 21px;
+  width: 16.8px;
+  height: 16.8px;
+  flex: 0 0 16.8px;
   fill: none;
-  stroke: #fff;
+  stroke: var(--plan-hold-color, #fff);
   stroke-width: 2.3;
   stroke-linecap: round;
   stroke-linejoin: round;
