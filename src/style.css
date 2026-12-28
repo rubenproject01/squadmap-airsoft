@@ -1138,3 +1138,10 @@ dialog.game-result-dialog[open] {
   border-bottom: 1px solid #ffffff20;
 }
 .stats-list dd { margin: 0; font-weight: 700; }
+
+/* Brazalete de capitán en rojo (sala, control de partida y banner) */
+.captain-badge {
+  border-color: #ff6b6b;
+  background: #c62828;
+  color: #fff;
+}

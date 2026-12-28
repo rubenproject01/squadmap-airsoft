@@ -330,6 +330,11 @@ function unsub(list) {
 function clearPlayerSession() {
   state.creditsUnsub?.();
   state.creditsUnsub = null;
+  state.createGameUnsub?.();
+  state.createGameUnsub = null;
+  state.canCreateGame = false;
+  $("menu-create-btn").classList.add("hidden");
+  unsub(state.adminGameUnsubs);
   state.uid = null;
   state.email = "";
   state.name = "";
@@ -352,6 +357,15 @@ function showPlayerSession(profile) {
       const credits = Number(s.val()) || 0;
       $("logged-player-name").textContent =
         `${profile.nickname} (${credits} ${credits === 1 ? "crédito" : "créditos"})`;
+    },
+    () => {},
+  );
+  state.createGameUnsub?.();
+  state.createGameUnsub = onValue(
+    dbRef(`profiles/${state.uid}/createGame`),
+    (s) => {
+      state.canCreateGame = s.val() === true;
+      $("menu-create-btn").classList.toggle("hidden", !state.canCreateGame);
     },
     () => {},
   );
@@ -725,7 +739,7 @@ function enterLobby() {
   $("lobby-title").textContent = `Partida ${state.game}`;
   showOnly("lobby-panel");
   showLobbyScreen("home");
-  if (!state.adminInLobby && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
+  if (state.team && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
   makePlanningMap();
   const g = state.game;
   $("lobby-status").textContent = "";
@@ -1009,7 +1023,7 @@ for (const squad of PLAN_SQUADS) {
   try { hasPendingLocalDeath = !!localStorage.getItem(pendingDeathStorageKey()); } catch {}
   state.dead = hasPendingLocalDeath || (ownSnap.exists() && ownSnap.val()?.dead === true);
   state.started = true;
-  if (!state.adminInLobby && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
+  if (state.team && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
   state.planGameEditing = false;
   state.planGamePlacingSquad = null;
   state.planGameToolsVisible = false;
@@ -4223,8 +4237,7 @@ async function loadAdminGames(preferredGame = undefined) {
 
   try {
     // Lectura puntual: no mantiene una suscripción permanente.
-    const snapshot = await get(dbRef("games"));
-    const games = snapshot.val() || {};
+    const games = await fetchControlGames();
 
     const available = Object.entries(games)
       .filter(([, item]) =>
@@ -4289,7 +4302,36 @@ async function assignMissingCredits() {
     toast(`No se pudieron asignar los créditos: ${e.message}`);
   }
 }
+function setupControlPanel() {
+  const isAdmin = state.uid === ADMIN_UID;
+  $("admin-title").textContent = isAdmin ? "Panel de administración" : "Crear partida";
+  $("admin-requests-section").classList.toggle("hidden", !isAdmin);
+  $("admin-logout-btn").textContent = isAdmin ? "Salir" : "Volver";
+  // No arrastrar la selección de una sesión anterior.
+  $("admin-game-code").innerHTML = "";
+  $("create-game-status").textContent = "";
+  watchAdminGame();
+}
+function openOrganizerPanel() {
+  if (!state.canCreateGame) return;
+  $("admin-identity").textContent = state.name;
+  showOnly("admin-panel");
+  setupControlPanel();
+  loadAdminGames();
+}
+// El administrador lee todas las partidas; un organizador, solo las suyas.
+async function fetchControlGames() {
+  if (state.uid === ADMIN_UID) return (await get(dbRef("games"))).val() || {};
+  const own = (await get(dbRef(`organizerGames/${state.uid}`))).val() || {};
+  return Object.fromEntries(
+    await Promise.all(
+      Object.keys(own).map(async (id) =>
+        [id, { info: (await get(dbRef(`games/${id}/info`))).val() }]),
+    ),
+  );
+}
 function loadAdmin() {
+  setupControlPanel();
   assignMissingCredits();
   unsub(state.adminUnsubs);
   state.adminUnsubs.push(
@@ -4349,6 +4391,7 @@ async function approvePlayer(uid, r) {
       nickname,
       active: true,
       credits: INITIAL_CREDITS,
+      createGame: false,
       createdAt: serverTimestamp(),
       approvedBy: state.uid,
     });
@@ -4391,12 +4434,14 @@ async function createGame() {
   try {
     const old = await get(dbRef(`games/${g}/info`));
     if (old.exists()) throw Error("El código ya existe.");
-    await update(dbRef(`games/${g}/info`), {
-      code: g,
-      status: "waiting",
-      createdAt: serverTimestamp(),
-      createdBy: state.uid,
-    });
+    const changes = {
+      [`games/${g}/info/code`]: g,
+      [`games/${g}/info/status`]: "waiting",
+      [`games/${g}/info/createdAt`]: serverTimestamp(),
+      [`games/${g}/info/createdBy`]: state.uid,
+    };
+    if (state.uid !== ADMIN_UID) changes[`organizerGames/${state.uid}/${g}`] = true;
+    await update(dbRef(), changes);
     $("create-game-status").textContent = `Sala ${g} creada.`;
 await loadAdminGames(g);
 await watchAdminGame();
@@ -4490,6 +4535,7 @@ async function chooseAdminTeam(team) {
   try {
     const info = await get(dbRef(`games/${g}/info`));
     if (info.val()?.status !== "waiting") throw Error("La partida ya no está en espera.");
+    if (state.uid !== ADMIN_UID) await requireCredits();
     await reserveGame(state.uid, g);
     await set(dbRef(`games/${g}/lobby/${state.uid}`), {
       name: state.name || "Administrador", team, joinedAt: serverTimestamp(),
@@ -4506,6 +4552,14 @@ async function enterAdminLobby() {
     return;
   }
   const own = state.adminLobby?.[state.uid];
+  if (own && state.uid !== ADMIN_UID) {
+    try {
+      await requireCredits();
+      await reserveGame(state.uid, g);
+    } catch (e) {
+      return toast(e.message);
+    }
+  }
   state.game = g;
   state.team = own?.team || "";
   state.adminInLobby = true;
@@ -4592,11 +4646,15 @@ async function closeAdminGame() {
 
     // Liberar las reservas de los jugadores
     for (const uid of Object.keys(players)) {
+      // Un organizador no puede leer reservas de otras partidas.
       const reservation = await get(
         dbRef(`playerCurrentGame/${uid}`)
-      );
+      ).catch((e) => {
+        if (state.uid === ADMIN_UID) throw e;
+        return null;
+      });
 
-      if (reservation.val() === game) {
+      if (reservation?.val() === game) {
         changes[`playerCurrentGame/${uid}`] = null;
       }
     }
@@ -4779,7 +4837,12 @@ $("admin-login-btn").addEventListener("click", adminLogin);
 $("admin-password").addEventListener("keydown", (e) => {
   if (e.key === "Enter") adminLogin();
 });
-$("admin-logout-btn").addEventListener("click", logout);
+$("admin-logout-btn").addEventListener("click", () => {
+  if (state.uid === ADMIN_UID) return logout();
+  unsub(state.adminGameUnsubs);
+  showOnly("setup-panel");
+});
+$("menu-create-btn").addEventListener("click", openOrganizerPanel);
 $("create-game-btn").addEventListener("click", createGame);
 $("admin-game-code").addEventListener("change", () => {
   if (!$("admin-game-code").value) return;
