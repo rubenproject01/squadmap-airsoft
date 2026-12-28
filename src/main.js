@@ -3783,18 +3783,10 @@ function showGameResult(result) {
 
 const playerRows = players.map(player => {
   const dead = player.alive === false;
-  const isOwnPlayer = player.uid === state.uid;
-  const color = team === "red" ? "#ef4444" : "#2388d1";
-
-  const marker = dead
-    ? `<span class="result-player-marker result-player-dead">🪦</span>`
-    : `<span class="result-player-marker ${isOwnPlayer ? "own" : ""}" style="--result-player-color:${color}">
-        ${isOwnPlayer ? '<span class="result-player-star">★</span>' : ""}
-      </span>`;
 
   return `
     <div class="result-player-row">
-      ${marker}
+      <span class="result-player-status">${dead ? "🪦" : ""}</span>
       <span class="result-player-name">${esc(player.name || "Jugador")}</span>
     </div>
   `;
