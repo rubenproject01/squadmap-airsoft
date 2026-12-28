@@ -1021,3 +1021,10 @@ body {
     min-height: 50px;
   }
 }
+.status .pending {
+  color: #ffd700;
+}
+
+.status .confirmed {
+  color: #28c76f;
+}
