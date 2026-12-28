@@ -1985,7 +1985,8 @@ function addCaptainPlanLayers(map, prefix) {
       "icon-ignore-placement": true
     },
     paint: {
-      "icon-color": "#ffffff",
+      // El símbolo interior usa el mismo color que el escuadrón en ambos mapas.
+      "icon-color": squadColor,
       "icon-opacity": prefix === "game-plan"
         ? getGamePlanIconOpacityExpression()
         : ["case", ["==", ["get", "pending"], true], 0.2, 1]
@@ -2400,11 +2401,19 @@ async function undoCaptainPlan() {
   if (!canEditCaptainPlan()) return;
 
   const squad = state.selectedPlanSquad;
-  const previous = state.planUndo[squad].pop();
+  const currentPoints = cloneCaptainPlanPoints(state.planDrafts[squad]);
+  let previous = state.planUndo[squad].pop();
+
+  // Al volver a abrir el editor, el recorrido guardado ya está cargado,
+  // pero no existe historial local de esta sesión. En ese caso, Volver
+  // elimina únicamente el último punto guardado, no toda la ruta.
+  if (!previous && currentPoints.length) {
+    previous = currentPoints.slice(0, -1);
+  }
   if (!previous) return;
 
-  const currentPoints = cloneCaptainPlanPoints(state.planDrafts[squad]);
   state.planRedo[squad].push(currentPoints);
+  if (state.planRedo[squad].length > 50) state.planRedo[squad].shift();
   state.planDrafts[squad] = cloneCaptainPlanPoints(previous);
 
   if (state.started) {
@@ -3330,7 +3339,8 @@ if (p.kind === "order") {
   el.innerHTML = squadBadgeSvg(p.squad);
 }
     if (p.kind === "plan-hold-anchor") {
-      el.innerHTML = `<span class="plan-hold-number-badge" style="--plan-hold-color:${p.color}">${p.number}</span>`;
+      el.style.setProperty("--plan-hold-color", p.color || "#ffffff");
+      el.innerHTML = `<span class="plan-hold-number-badge">${p.number}</span>`;
       el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
       el.dataset.inactive = p.active ? "false" : "true";
       el.dataset.holdSquad = p.squad;
@@ -3380,7 +3390,8 @@ if (isOwnPlayer) {
   el.innerHTML = squadBadgeSvg(p.squad);
   el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
 } else if (p.kind === "plan-hold-anchor") {
-  el.innerHTML = `<span class="plan-hold-number-badge" style="--plan-hold-color:${p.color}">${p.number}</span>`;
+  el.style.setProperty("--plan-hold-color", p.color || "#ffffff");
+  el.innerHTML = `<span class="plan-hold-number-badge">${p.number}</span>`;
   el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
   el.dataset.inactive = p.active ? "false" : "true";
   el.dataset.holdSquad = p.squad;
@@ -4445,7 +4456,10 @@ $("leave-lobby-btn").addEventListener("click", () => leaveGame());
 $("open-squads-screen-btn").addEventListener("click", () => showLobbyScreen("squads"));
 $("open-plan-screen-btn").addEventListener("click", () => showLobbyScreen("plan"));
 $("back-from-squads-screen-btn").addEventListener("click", () => showLobbyScreen("home"));
-$("back-from-plan-screen-btn").addEventListener("click", () => showLobbyScreen("home"));
+$("back-from-plan-screen-btn").addEventListener("click", () => {
+  // Volver a la pantalla principal no modifica ni elimina el plan táctico.
+  showLobbyScreen("home");
+});
 $("leave-btn").addEventListener("click", confirmDeath);
 $("game-result-close").addEventListener("click", () => $("game-result-dialog").close());
 $("show-admin-btn").addEventListener("click", () =>
