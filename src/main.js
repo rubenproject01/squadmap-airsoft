@@ -157,6 +157,9 @@ planSuppressNextClick: null,
   lobbySquadsChanged: false,
   lobbyPlanChanged: false,
 };
+let serverTimeOffset = 0;
+// Las reglas de Firebase comparan con la hora del servidor, no la del móvil.
+const serverNow = () => Date.now() + serverTimeOffset;
 const SQUAD_COLORS = { alfa: "#4f9d69", beta: "#c7a747", charlie: "#8b6bb1" };
 const SQUAD_DARK_COLORS = { alfa: "#244b32", beta: "#66551f", charlie: "#443258" };
 const ENEMY_ICON = `
@@ -318,6 +321,8 @@ function unsub(list) {
   list.splice(0).forEach((fn) => fn());
 }
 function clearPlayerSession() {
+  state.creditsUnsub?.();
+  state.creditsUnsub = null;
   state.uid = null;
   state.email = "";
   state.name = "";
@@ -333,6 +338,16 @@ function clearPlayerSession() {
 function showPlayerSession(profile) {
   state.name = profile.nickname;
   $("logged-player-name").textContent = profile.nickname;
+  state.creditsUnsub?.();
+  state.creditsUnsub = onValue(
+    dbRef(`profiles/${state.uid}/credits`),
+    (s) => {
+      const credits = Number(s.val()) || 0;
+      $("logged-player-name").textContent =
+        `${profile.nickname} (${credits} ${credits === 1 ? "crédito" : "créditos"})`;
+    },
+    () => {},
+  );
   $("player-login-form").classList.add("hidden");
   $("player-session").classList.remove("hidden");
 }
@@ -706,6 +721,12 @@ function enterLobby() {
   if (!state.adminInLobby && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
   makePlanningMap();
   const g = state.game;
+  $("lobby-status").textContent = "";
+  state.lobbyUnsubs.push(
+    onValue(dbRef(".info/serverTimeOffset"), (s) => {
+      serverTimeOffset = Number(s.val()) || 0;
+    }),
+  );
   state.lobbyUnsubs.push(
     onValue(
       dbRef(`games/${g}/lobby`),
@@ -788,8 +809,10 @@ function subscribeSquads() {
   }
   state.squads = {};
   if (!state.team) return;
+  const team = state.team;
+  $("lobby-status").textContent = "";
   squadUnsub = onValue(
-    dbRef(`games/${state.game}/squads/${state.team}`),
+    dbRef(`games/${state.game}/squads/${team}`),
     (s) => {
       state.squads = s.val() || {};
       renderLobby();
@@ -802,6 +825,9 @@ function subscribeSquads() {
       }
     },
     (e) => {
+      // Si el administrador cambia al jugador de equipo, Firebase cancela
+      // la lectura del equipo anterior. No es un error que mostrar.
+      if (state.team !== team || state.lobby?.[state.uid]?.team !== team) return;
       $("lobby-status").textContent = e.message;
     },
   );
@@ -1074,6 +1100,11 @@ function subscribeGame() {
   unsub(state.gameUnsubs);
 
   const g = state.game;
+  state.gameUnsubs.push(
+    onValue(dbRef(".info/serverTimeOffset"), (s) => {
+      serverTimeOffset = Number(s.val()) || 0;
+    }),
+  );
 
 
   // Detectar cualquier finalización de partida:
@@ -1198,16 +1229,16 @@ renderCaptainPlanGameControls();
         const seen = new Set();
         for (const [uid, mark] of Object.entries(s.val() || {})) {
           const key = `${kind}-${uid}`;
-          if (mark?.expiresAt > Date.now()) {
+          if (mark?.expiresAt > serverNow()) {
             seen.add(key);
             addOrUpdateMarker(key, { ...mark, kind, color: "#ef4444" });
             state.markerExpiries.set(key, mark.expiresAt);
             setTimeout(() => {
-              if (state.markerExpiries.get(key) === mark.expiresAt && Date.now() >= mark.expiresAt) {
+              if (state.markerExpiries.get(key) === mark.expiresAt && serverNow() >= mark.expiresAt) {
                 removeMarker(key);
                 state.markerExpiries.delete(key);
               }
-            }, Math.max(0, mark.expiresAt - Date.now()));
+            }, Math.max(0, mark.expiresAt - serverNow()));
           }
         }
         for (const id of state.markers.keys())
@@ -1284,16 +1315,25 @@ async function confirmCaptainStart() {
   }
 }
 
-async function maybeStartCaptainCountdown() {
+async function maybeStartCaptainCountdown(attempt = 1) {
   if (state.startConfirmations?.red?.confirmed !== true ||
       state.startConfirmations?.blue?.confirmed !== true ||
       !state.game) return;
   const countdownRef = dbRef(`games/${state.game}/startControl/countdown`);
-  const result = await runTransaction(countdownRef, (current) => {
-    if (current) return;
-    const now = Date.now();
-    return { endsAt: now + 5000, createdAt: now };
-  }, { applyLocally: false });
+  const game = state.game;
+  let result;
+  try {
+    result = await runTransaction(countdownRef, (current) => {
+      if (current) return;
+      const now = serverNow();
+      return { endsAt: now + 5000, createdAt: now };
+    }, { applyLocally: false });
+  } catch (e) {
+    if (attempt >= 5) throw e;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (state.game !== game || state.started) return;
+    return maybeStartCaptainCountdown(attempt + 1);
+  }
   if (result.snapshot?.exists()) {
     const endsAt = Number(result.snapshot.val()?.endsAt);
     if (endsAt) beginCaptainCountdown(endsAt);
@@ -1308,7 +1348,7 @@ function beginCaptainCountdown(endsAt) {
   state.startCountdownEndsAt = endsAt;
   const status = $("captain-start-status");
   const tick = () => {
-    const seconds = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    const seconds = Math.max(0, Math.ceil((endsAt - serverNow()) / 1000));
     if (status) status.textContent = seconds > 0
       ? `¡Confirmados los dos equipos! La partida comienza en ${seconds}…`
       : "Iniciando partida…";
@@ -1319,18 +1359,28 @@ function beginCaptainCountdown(endsAt) {
   };
   tick();
   state.startCountdownInterval = setInterval(tick, 200);
-  state.startCountdownTimer = setTimeout(async () => {
+  const game = state.game;
+  const activate = async (attempt) => {
     state.startCountdownTimer = null;
-    if (state.started || !state.game) return;
+    if (state.started || state.game !== game) return;
     try {
-      await update(dbRef(`games/${state.game}/info`), {
+      await update(dbRef(`games/${game}/info`), {
         status: "active",
         startedAt: endsAt,
       });
     } catch (e) {
-      toast(`No se pudo iniciar la partida: ${e.message}`);
+      // Reintentar: un pequeño desfase o un corte de red no debe bloquear la partida.
+      if (attempt < 10 && state.game === game && !state.started) {
+        state.startCountdownTimer = setTimeout(() => activate(attempt + 1), 1000);
+      } else {
+        toast(`No se pudo iniciar la partida: ${e.message}`);
+      }
     }
-  }, Math.max(0, endsAt - Date.now()));
+  };
+  state.startCountdownTimer = setTimeout(
+    () => activate(1),
+    Math.max(0, endsAt - serverNow()) + 300,
+  );
 }
 
 
