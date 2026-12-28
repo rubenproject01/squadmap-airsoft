@@ -3781,18 +3781,16 @@ function showGameResult(result) {
     playersContainer.innerHTML = ["red", "blue"].map(team => {
       const players = result.players?.[team] || [];
 
-      const playerRows = players.map(player => {
-        const dead = player.alive === false;
-        const squad = String(player.squad || "alfa").toUpperCase();
+const playerRows = players.map(player => {
+  const dead = player.alive === false;
 
-        return `
-          <div class="result-player-row">
-            <span class="result-player-status">${dead ? "🪦" : "🟢"}</span>
-            <span class="result-player-name">${esc(player.name || "Jugador")}</span>
-            <span class="result-player-squad">${esc(squad)}</span>
-          </div>
-        `;
-      }).join("");
+  return `
+    <div class="result-player-row">
+      <span class="result-player-status">${dead ? "🪦" : ""}</span>
+      <span class="result-player-name">${esc(player.name || "Jugador")}</span>
+    </div>
+  `;
+}).join("");
 
       return `
         <section class="result-team">
