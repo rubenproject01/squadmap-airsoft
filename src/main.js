@@ -1855,7 +1855,14 @@ function registerCaptainPlanIcons(map) {
       ctx.beginPath(); ctx.arc(32, 32, 29, 0, Math.PI * 2);
       ctx.fillStyle = "#17231b"; ctx.fill();
       ctx.strokeStyle = color; ctx.lineWidth = 4.5; ctx.stroke();
+      // Mantener todo el glifo dentro del disco negro, dejando margen
+      // interior para que no toque ni sobresalga del borde circular.
+      ctx.save();
+      ctx.translate(32, 32);
+      ctx.scale(0.76, 0.76);
+      ctx.translate(-32, -32);
       drawGlyph(ctx, item.action, item.number, color);
+      ctx.restore();
       map.addImage(item.name, ctx.getImageData(0, 0, 64, 64), {
         pixelRatio: 2, sdf: false
       });
