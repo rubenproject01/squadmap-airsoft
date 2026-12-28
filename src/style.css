@@ -895,3 +895,32 @@ body {
   flex: 0 0 21px;
   margin-left: 0;
 }
+/* Estado del capitán en el banner */
+.captain-banner-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  margin-left: auto;
+  margin-right: 0;
+  padding-right: 0;
+  white-space: nowrap;
+  font-weight: 800;
+}
+
+/* Capitán vivo: letras blancas */
+.captain-banner-status.is-alive {
+  color: #ffffff !important;
+}
+
+/* Capitán eliminado: letras rojas */
+.captain-banner-status.is-dead {
+  color: #ff5555 !important;
+}
+
+/* Brazalete siempre visible */
+.captain-banner-status .captain-badge {
+  display: inline-flex !important;
+  flex-shrink: 0;
+  margin: 0;
+}
