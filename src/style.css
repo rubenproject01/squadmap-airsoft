@@ -1046,3 +1046,33 @@ body {
   pointer-events: none !important;
   animation: none !important;
 }
+.result-team {
+  margin: 12px 0;
+  text-align: left;
+}
+
+.result-team h3 {
+  margin: 0 0 7px;
+}
+
+.result-player-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.result-player-status {
+  width: 22px;
+  flex: 0 0 22px;
+}
+
+.result-player-name {
+  flex: 1;
+}
+
+.result-player-squad {
+  font-size: 0.8em;
+  opacity: 0.7;
+}
