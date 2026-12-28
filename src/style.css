@@ -576,9 +576,9 @@ body {
 
 /* Distintivo de capitán tipo parche con la letra C */
 .captain-badge {
-  width: 21px;
-  height: 21px;
-  flex: 0 0 21px;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -923,4 +923,16 @@ body {
   display: inline-flex !important;
   flex-shrink: 0;
   margin: 0;
+}
+
+/* Igualar y reducir el tamaño de los marcadores de jugadores */
+.player-marker,
+.own-player-marker {
+  width: 14.45px !important;
+  height: 14.45px !important;
+}
+
+.own-player-marker {
+  font-size: 14.45px !important;
+  border-width: 1.7px !important;
 }
