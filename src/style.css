@@ -1037,3 +1037,12 @@ body {
 #lobby-panel[data-active-screen="plan"] > :not(#lobby-plan-screen) {
   display: none !important;
 }
+
+/* Ocultar siempre los puntos de mantener posición que no estén activos */
+.plan-hold-anchor-marker[data-inactive="true"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  animation: none !important;
+}
