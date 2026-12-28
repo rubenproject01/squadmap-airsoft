@@ -1020,6 +1020,7 @@ function subscribeGame() {
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/squads/${state.team}`), (s) => {
       state.squads = s.val() || {};
+      updateGameCaptainPlanRoute();
       renderTeamPlayerMarkers();
       updateSquadAliveBanner();
     }),
@@ -1950,11 +1951,15 @@ function updateGameCaptainPlanRoute() {
 
   const isCaptain = state.captains?.[state.team] === state.uid;
   const ownSquad = squadFor(state.uid);
-  const visibleSquads = isCaptain
-    ? PLAN_SQUADS
-    : ownSquad
-      ? [ownSquad]
-      : [];
+const populatedSquads = PLAN_SQUADS.filter(squad =>
+  Object.values(state.squads || {}).includes(squad)
+);
+
+const visibleSquads = isCaptain
+  ? populatedSquads
+  : populatedSquads.includes(ownSquad)
+    ? [ownSquad]
+    : [];
 
   source.setData(buildCaptainPlanFeatures(
     state.captainPlans,
@@ -2100,10 +2105,19 @@ function makePlanningMap() {
     setTimeout(() => map.resize(), 100);
   });
 
-  map.on("click", event => {
-    if (!canEditCaptainPlan()) return;
-    addCaptainPlanPoint(event.lngLat);
-  });
+map.on("click", event => {
+  if (state.captains?.[state.team] !== state.uid) return;
+
+  if (!state.planEditing) {
+    state.selectedPlanSquad = "alfa";
+    state.planDrafts.alfa = getCaptainPlanPoints(state.captainPlans.alfa);
+    state.planEditing = true;
+    state.planningMap.getCanvas().style.cursor = "crosshair";
+    renderCaptainPlanEditor();
+  }
+
+  addCaptainPlanPoint(event.lngLat);
+});
 
   setTimeout(() => state.planningMap?.resize(), 150);
 }
@@ -2199,7 +2213,6 @@ async function persistCaptainPlan(squad) {
   const points = cloneCaptainPlanPoints(state.planDrafts[squad]);
   const holdCount = points.filter(point => point.action === "hold").length;
   if (points.length && !holdCount) {
-    const message = `No se puede guardar la ruta ${squad.toUpperCase()} sin al menos un icono de «Aguantar posición».`;
     const status = $("captain-plan-status");
     if (status && !state.started) status.textContent = message;
     const gameStatus = $("captain-plan-game-status");
@@ -2251,7 +2264,7 @@ async function persistCaptainPlan(squad) {
   try {
     await nextWrite;
     const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
-    if (status) status.textContent = `Plan ${squad.toUpperCase()} guardado automáticamente.`;
+
     return true;
   } catch (error) {
     console.error("Error guardando el plan táctico:", error);
@@ -2894,8 +2907,12 @@ function refreshHoldAnchorAcknowledgements() {
 }
 
 function getGamePlanIconOpacityExpression() {
-  return ["case", ["==", ["get", "action"], "hold"], 0,
-    ["case", ["==", ["get", "pending"], true], 0.2, 1]];
+  return [
+    "case",
+    ["==", ["get", "pending"], true], 0,
+    ["==", ["get", "action"], "hold"], 0,
+    1
+  ];
 }
 
 function bindHoldMarkerPress(element) {
