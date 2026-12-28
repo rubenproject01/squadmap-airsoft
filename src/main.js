@@ -160,6 +160,10 @@ planSuppressNextClick: null,
 let serverTimeOffset = 0;
 // Las reglas de Firebase comparan con la hora del servidor, no la del móvil.
 const serverNow = () => Date.now() + serverTimeOffset;
+// Nombres visibles. Las claves internas (alfa, beta) no cambian: se usan en
+// la base de datos, las reglas de Firebase y los estilos.
+const SQUAD_NAMES = { alfa: "Alpha", beta: "Bravo", charlie: "Charlie" };
+const squadName = (squad) => SQUAD_NAMES[squad] || squad;
 const SQUAD_COLORS = { alfa: "#4f9d69", beta: "#c7a747", charlie: "#8b6bb1" };
 const SQUAD_DARK_COLORS = { alfa: "#244b32", beta: "#66551f", charlie: "#443258" };
 const ENEMY_ICON = `
@@ -222,7 +226,7 @@ function applySquadTheme() {
     panel.dataset.squad = squad;
   }
   const label = $("game-label");
-  if (label && state.game) label.textContent = `Partida ${state.game} · ${squad[0].toUpperCase()}${squad.slice(1)}`;
+  if (label && state.game) label.textContent = `Partida ${state.game} · ${squadName(squad)}`;
 }
 function askDeathConfirmation() {
   const dialog = $("death-confirm-dialog");
@@ -677,7 +681,7 @@ function renderTeams(target, players, captains, admin = false) {
         const squad = squadFor(uid);
         const squadColor = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
         const squadIdentity = isMyTeamInLobby
-          ? `<span class="lobby-squad-icon" title="Escuadrón ${squad}">${squadBadgeSvg(squad)}</span>`
+          ? `<span class="lobby-squad-icon" title="Escuadrón ${squadName(squad)}">${squadBadgeSvg(squad)}</span>`
           : "";
         const nameStyle = isMyTeamInLobby
           ? ` style="color:${squadColor}"`
@@ -822,7 +826,7 @@ function subscribeSquads() {
       if (state.captains?.[state.team] === state.uid) {
         for (const [uid, player] of Object.entries(state.lobby || {})) {
           if (player?.team === state.team && !state.squads[uid]) {
-            set(dbRef(`games/${state.game}/squads/${state.team}/${uid}`), "alfa").catch((e) => toast(`No se pudo asignar Alfa por defecto: ${e.message}`));
+            set(dbRef(`games/${state.game}/squads/${state.team}/${uid}`), "alfa").catch((e) => toast(`No se pudo asignar Alpha por defecto: ${e.message}`));
           }
         }
       }
@@ -858,7 +862,7 @@ function renderLobby() {
             <strong style="color:${squadColor}">${squadBadgeSvg(squad)}${esc(player.name)}</strong>
             <select data-squad-uid="${esc(uid)}" ${captain ? "" : "disabled"}>
               ${["alfa", "beta", "charlie"].map((value) =>
-                `<option value="${value}" ${squad === value ? "selected" : ""}>${value[0].toUpperCase() + value.slice(1)}</option>`
+                `<option value="${value}" ${squad === value ? "selected" : ""}>${squadName(value)}</option>`
               ).join("")}
             </select>
           </label>
@@ -1023,7 +1027,7 @@ updateGameCaptainPlanRoute();
   ensureSquadAliveBanner();
   updateSquadAliveBanner();
   applySquadTheme();
-  $("game-label").textContent = `Partida ${state.game} · ${squadFor(state.uid)[0].toUpperCase()}${squadFor(state.uid).slice(1)}`;
+  $("game-label").textContent = `Partida ${state.game} · ${squadName(squadFor(state.uid))}`;
   $("player-label").textContent = state.dead ? `${state.name} · MUERTO` : state.name;
   $("leave-btn").textContent = state.dead ? "Muerto ✓" : "Muerto";
   $("leave-btn").classList.toggle("death-confirmed", state.dead);
@@ -1213,7 +1217,7 @@ function subscribeGame() {
         } else {
           removeMarker(orderId);
         }
-      }, (e) => toast(`Error leyendo la orden de ${orderSquad}: ${e.message}`)),
+      }, (e) => toast(`Error leyendo la orden de ${squadName(orderSquad)}: ${e.message}`)),
     );
   }
   state.gameUnsubs.push(
@@ -1400,7 +1404,7 @@ function updateCaptainOrderControls() {
     const button = $(`captain-order-${squad}-btn`);
 
     if (button) {
-      const label = squad[0].toUpperCase() + squad.slice(1);
+      const label = squadName(squad);
 
       button.innerHTML = `
         ${squadBadgeSvg(squad)}
@@ -1426,7 +1430,7 @@ function armCaptainOrder(squad) {
   selectUniqueButton(`captain-order-${squad}-btn`);
   updateCaptainOrderControls();
 
-  toast(`Orden para ${squad.toUpperCase()}: selecciona una ubicación en el mapa.`);
+  toast(`Orden para ${squadName(squad).toUpperCase()}: selecciona una ubicación en el mapa.`);
 }
 
 async function placeCaptainOrder(squad, coordinates) {
@@ -1443,7 +1447,7 @@ async function placeCaptainOrder(squad, coordinates) {
       createdBy: state.uid,
       createdAt: Date.now(),
     });
-    toast(`Nueva orden enviada a ${squad.toUpperCase()}.`);
+    toast(`Nueva orden enviada a ${squadName(squad).toUpperCase()}.`);
   } catch (e) {
     toast(`No se pudo guardar la orden: ${e.message}`);
   }
@@ -2433,7 +2437,7 @@ async function persistCaptainPlan(squad) {
     state.planWriteQueues[squad] = nextDelete;
     await nextDelete;
     const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
-    if (status) status.textContent = `Plan ${squad.toUpperCase()} eliminado.`;
+    if (status) status.textContent = `Plan ${squadName(squad).toUpperCase()} eliminado.`;
     return true;
   }
 
@@ -2490,7 +2494,7 @@ async function persistCaptainPlan(squad) {
   } catch (error) {
     console.error("Error guardando el plan táctico:", error);
     const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
-    if (status) status.textContent = `No se pudo guardar ${squad.toUpperCase()}: ${error.message}`;
+    if (status) status.textContent = `No se pudo guardar ${squadName(squad).toUpperCase()}: ${error.message}`;
     toast("No se pudo guardar el cambio táctico.");
     throw error;
   }
@@ -2680,7 +2684,7 @@ function renderCaptainPlanEditor() {
       data-plan-squad="${value}"
       aria-pressed="${value === squad ? "true" : "false"}"
     >
-      ${value[0].toUpperCase() + value.slice(1)}
+      ${squadName(value)}
     </button>
   `).join("");
 
@@ -2794,11 +2798,11 @@ async function setCaptainPlanProgress(squad, nextNumber) {
     state.planWriteQueues[squad] = nextWrite;
     await nextWrite;
     const status = $("captain-plan-game-status");
-    if (status) status.textContent = `${squad.toUpperCase()} · orden ${next} de ${total} activada.`;
+    if (status) status.textContent = `${squadName(squad).toUpperCase()} · orden ${next} de ${total} activada.`;
   } catch (error) {
     state.captainPlans[squad] = { ...state.captainPlans[squad], activeHoldNumber: previous };
     updateGameCaptainPlanRoute();
-    toast(`No se pudo actualizar la orden de ${squad.toUpperCase()}: ${error.message}`);
+    toast(`No se pudo actualizar la orden de ${squadName(squad).toUpperCase()}: ${error.message}`);
   }
   renderCaptainPlanGameControls();
 }
@@ -2822,8 +2826,8 @@ state.planGamePlacingSquad = squad;
     if (state.map) state.map.getCanvas().style.cursor = "crosshair";
     renderCaptainPlanGameControls();
     toast(total
-      ? `${squad.toUpperCase()} ha llegado a su última posición. Toca el mapa para añadir el siguiente destino.`
-      : `${squad.toUpperCase()} no tiene posiciones guardadas. Toca el mapa para crear su ruta.`);
+      ? `${squadName(squad).toUpperCase()} ha llegado a su última posición. Toca el mapa para añadir el siguiente destino.`
+      : `${squadName(squad).toUpperCase()} no tiene posiciones guardadas. Toca el mapa para crear su ruta.`);
     return;
   }
   state.planGamePlacingSquad = null;
@@ -2839,7 +2843,7 @@ function retreatCaptainPlanSquad(squad) {
   const { current } = getActiveHoldNumber(squad);
   if (current > 1) setCaptainPlanProgress(squad, current - 1);
   else {
-    toast(`${squad.toUpperCase()} ya está en su primera posición.`);
+    toast(`${squadName(squad).toUpperCase()} ya está en su primera posición.`);
     renderCaptainPlanGameControls();
   }
 }
@@ -2877,7 +2881,7 @@ function renderCaptainPlanGameControls() {
     const progress = getActiveHoldNumber(value);
     const placing = state.planGamePlacingSquad === value;
     return `<button type="button" class="plan-game-squad-button squad-${value} ${value === squad ? "active" : ""} ${placing ? "placing" : ""}" data-game-plan-squad="${value}" aria-pressed="${value === squad ? "true" : "false"}">
-      ${squadBadgeSvg(value)}<span>${value[0].toUpperCase()+value.slice(1)}</span><small>${progress.total ? `${progress.current}/${progress.total}` : "Sin ruta"}</small>
+      ${squadBadgeSvg(value)}<span>${squadName(value)}</span><small>${progress.total ? `${progress.current}/${progress.total}` : "Sin ruta"}</small>
     </button>`;
   }).join("");
   const lastAction = points.length ? points[points.length - 1].action || "" : "";
@@ -3105,7 +3109,7 @@ function updateSquadAliveBanner() {
     const alive = members.filter(uid => players[uid]?.dead !== true).length;
 
     return `<span class="squad-alive-count squad-${squad}">
-      <b>${squad.toUpperCase()}</b> ${alive}/${total}
+      <b>${squadName(squad).toUpperCase()}</b> ${alive}/${total}
     </span>`;
   }).join(`<i aria-hidden="true">·</i>`);
 
@@ -4731,6 +4735,7 @@ function openSoloPlan() {
   soloPlan ??= createSoloPlan({
     maplibregl, FIELD, toast,
     squads: PLAN_SQUADS,
+    squadName,
     actions: TACTICAL_ACTIONS,
     getPoints: getCaptainPlanPoints,
     addPlanLayers: addCaptainPlanLayers,

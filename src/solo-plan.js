@@ -2,7 +2,7 @@
 // el borrador se guarda solo en este dispositivo, separado por cuenta.
 
 export function createSoloPlan({
-  maplibregl, FIELD, squads, actions, getPoints, addPlanLayers,
+  maplibregl, FIELD, squads, actions, getPoints, addPlanLayers, squadName,
   buildFeatures, orderLayers, actionSvg, toast
 }) {
   const $ = id => document.getElementById(id);
@@ -80,7 +80,7 @@ export function createSoloPlan({
       <div class="plan-squad-tabs">${squads.map(s => `
         <button type="button" class="plan-squad-tab ${s === selected ? "active" : ""}"
           data-plan-squad="${s}" aria-pressed="${s === selected}">
-          ${s[0].toUpperCase() + s.slice(1)}
+          ${squadName(s)}
         </button>`).join("")}</div>
       <div class="plan-tactical-actions">${Object.entries(actions).map(([key, item]) => `
         <button type="button" class="plan-tactical-action ${last === key ? "active" : ""}"
