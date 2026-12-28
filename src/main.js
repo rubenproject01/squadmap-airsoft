@@ -842,7 +842,11 @@ function renderLobby() {
 }
 
 function updateLobbyNavigationButtons() {
-  $("open-squads-screen-btn")?.classList.toggle("is-done", !!state.lobbySquadsChanged);
+  // El botón de escuadrones solo pasa a verde cuando al menos un jugador
+  // deja de estar en Alfa. Se calcula desde las asignaciones actuales de Firebase.
+  const teamPlayers = Object.entries(state.lobby || {}).filter(([, player]) => player?.team === state.team);
+  const allPlayersAreAlfa = teamPlayers.every(([uid]) => squadFor(uid) === "alfa");
+  $("open-squads-screen-btn")?.classList.toggle("is-done", !allPlayersAreAlfa);
   $("open-plan-screen-btn")?.classList.toggle("is-done", !!state.lobbyPlanChanged);
 }
 
@@ -1768,7 +1772,9 @@ const nextPast = gameMode && index < previousHoldPointIndex;
           holdNumber: point.action === "hold" ? point.holdNumber : null,
           holdAcknowledged: point.action === "hold"
             ? (!gameMode || isHoldPointAcknowledged(squad, point.holdNumber, point))
-            : true
+            : true,
+          // Los puntos añadidos más tarde deben dibujarse por encima de los anteriores.
+          sequence: pointIndex
         },
         geometry: { type: "Point", coordinates: [point.lng, point.lat] }
       });
@@ -1982,7 +1988,9 @@ function addCaptainPlanLayers(map, prefix) {
       "icon-image": ["get", "actionIcon"],
       "icon-size": 0.54,
       "icon-allow-overlap": true,
-      "icon-ignore-placement": true
+      "icon-ignore-placement": true,
+      "symbol-z-order": "source",
+      "symbol-sort-key": ["get", "sequence"]
     },
     paint: {
       // El símbolo interior usa el mismo color que el escuadrón en ambos mapas.
@@ -1992,6 +2000,13 @@ function addCaptainPlanLayers(map, prefix) {
         : ["case", ["==", ["get", "pending"], true], 0.2, 1]
     }
   });
+}
+
+// Orden visual común: perímetro, edificios, entradas y, por encima, rutas tácticas.
+function applyFieldLayerOrder(map, ids) {
+  for (const id of ids) {
+    if (map.getLayer(id)) map.moveLayer(id);
+  }
 }
 
 function updatePlanningMapRoutes() {
@@ -2172,6 +2187,18 @@ function makePlanningMap() {
     });
 
     addCaptainPlanLayers(map, "lobby-plan");
+    applyFieldLayerOrder(map, [
+      "planning-field-fill",
+      "planning-field-line",
+      "planning-buildings-fill",
+      "planning-buildings-line",
+      "planning-entrances-fill",
+      "planning-entrances-line",
+      "lobby-plan-lines-solid",
+      "lobby-plan-lines-stealth",
+      "lobby-plan-action-circles",
+      "lobby-plan-action-icons"
+    ]);
     updatePlanningMapRoutes();
     setTimeout(() => map.resize(), 100);
   });
@@ -3259,6 +3286,18 @@ fitMapToVisibleCaptainPlans(false);
       },
     });
 
+    applyFieldLayerOrder(state.map, [
+      "field-fill",
+      "field-line",
+      "construccion-fill",
+      "construccion-line",
+      "field-entrances-fill",
+      "field-entrances-line",
+      "game-plan-lines-solid",
+      "game-plan-lines-stealth",
+      "game-plan-action-circles",
+      "game-plan-action-icons"
+    ]);
   });
   state.map.on("click", (e) => {
     if (!state.started) return;
@@ -3312,6 +3351,16 @@ function renderTeamPlayerMarkers() {
     if ((id.startsWith("player-") || id.startsWith("grave-")) && !seen.has(id)) removeMarker(id);
   $("member-count").textContent = String(count);
 }
+function markerStackZIndex(kind) {
+  // Por encima de las rutas: GPS, señales de enemigo y, finalmente, SOS.
+  if (kind === "help") return "300";
+  if (kind === "enemy") return "200";
+  if (kind === "player" || kind === "grave") return "100";
+  if (kind === "plan-hold-anchor") return "80";
+  if (kind === "order") return "70";
+  return "";
+}
+
 function addOrUpdateMarker(id, p) {
   if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
   let m = state.markers.get(id);
@@ -3362,13 +3411,13 @@ m = new maplibregl.Marker({ element: el })
   .setLngLat([p.lng, p.lat])
   .addTo(state.map);
 
-m.getElement().style.zIndex = p.kind === "help" ? "10000" : "";
+m.getElement().style.zIndex = markerStackZIndex(p.kind);
 
 state.markers.set(id, m);
   } else {
     m.setLngLat([p.lng, p.lat]);
     const el = m.getElement();
-m.getElement().style.zIndex = p.kind === "help" ? "10000" : "";
+m.getElement().style.zIndex = markerStackZIndex(p.kind);
     if (el) {
       el.style.background = p.kind === "order"
   ? "transparent"
