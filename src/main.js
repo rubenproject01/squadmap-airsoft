@@ -2586,8 +2586,9 @@ function handleCaptainPlanSquadClick(squad) {
   if (state.map) state.map.getCanvas().style.cursor = "";
   const { current, total } = getActiveHoldNumber(squad);
   if (!total || current >= total) {
-    state.planGameToolsVisible = true;
-    state.planGamePlacingSquad = squad;
+state.planGameToolsVisible = true;
+cancelMapIdleRouteZoom();
+state.planGamePlacingSquad = squad;
     state.planGamePendingPointSquad = null;
     state.placingEnemy = false;
     state.placingOrder = false;
@@ -2986,8 +2987,13 @@ function cancelMapIdleRouteZoom() {
 }
 
 function scheduleMapIdleRouteZoom() {
-  cancelMapIdleRouteZoom();
+  // No reajustar el zoom mientras el capitán amplía una ruta.
+  if (state.planGameEditing && state.planGameToolsVisible) {
+    cancelMapIdleRouteZoom();
+    return;
+  }
 
+  cancelMapIdleRouteZoom();
   state.mapFollowResumeTimer = setTimeout(() => {
     state.mapFollowResumeTimer = null;
     fitMapToVisibleCaptainPlans(true);
