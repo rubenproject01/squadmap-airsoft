@@ -783,6 +783,8 @@ function renderLobby() {
   );
 
   const captain = !!state.team && state.captains?.[state.team] === state.uid;
+  // La organización de escuadrones es una herramienta exclusiva del capitán.
+  $("open-squads-screen-btn")?.classList.toggle("hidden", !captain);
   const assignments = $("captain-assignments");
   if (assignments) {
     assignments.innerHTML = mine
@@ -832,7 +834,11 @@ function renderLobby() {
       : "Consulta la distribución de escuadras. Solo el capitán puede modificarla.";
   }
   updateLobbyNavigationButtons();
-  renderCaptainPlanEditor();
+  // El editor táctico es pesado: no reconstruir sus controles mientras
+  // la pantalla de planificación está cerrada (por ejemplo, al actualizar presencia).
+  if (!$('lobby-plan-screen')?.classList.contains('hidden')) {
+    renderCaptainPlanEditor();
+  }
 }
 
 function updateLobbyNavigationButtons() {
@@ -845,13 +851,36 @@ function showLobbyScreen(screen) {
   const squads = $("lobby-squads-screen");
   const plan = $("lobby-plan-screen");
   if (!home || !squads || !plan) return;
+  if (!["home", "squads", "plan"].includes(screen)) screen = "home";
+
+  const lobby = $("lobby-panel");
+  // Evitar trabajo de DOM/mapa si ya estamos en la pantalla solicitada.
+  if (lobby?.dataset.activeScreen === screen) return;
+  if (lobby) lobby.dataset.activeScreen = screen;
 
   home.classList.toggle("hidden", screen !== "home");
   squads.classList.toggle("hidden", screen !== "squads");
   plan.classList.toggle("hidden", screen !== "plan");
 
   if (screen === "plan") {
-    requestAnimationFrame(() => state.planningMap?.resize());
+    // Pintar los controles al abrir, no en cada actualización de la sala.
+    renderCaptainPlanEditor();
+    requestAnimationFrame(() => {
+      const map = state.planningMap;
+      if (!map || !plan.isConnected || plan.classList.contains("hidden")) return;
+      map.resize();
+      // Solo escribir en el estilo si alguna capa no está ya visible.
+      [
+        "planning-entrances-fill",
+        "planning-entrances-line",
+        "planning-buildings-fill",
+        "planning-buildings-line",
+      ].forEach((layerId) => {
+        if (map.getLayer(layerId) && map.getLayoutProperty(layerId, "visibility") !== "visible") {
+          map.setLayoutProperty(layerId, "visibility", "visible");
+        }
+      });
+    });
   }
 }
 
@@ -2096,6 +2125,7 @@ function makePlanningMap() {
       id: "planning-entrances-fill",
       type: "fill",
       source: "planning-entrances",
+      layout: { "visibility": "visible" },
       paint: {
         "fill-color": "#32c878",
         "fill-opacity": 0.65
@@ -2106,6 +2136,7 @@ function makePlanningMap() {
       id: "planning-entrances-line",
       type: "line",
       source: "planning-entrances",
+      layout: { "visibility": "visible" },
       paint: {
         "line-color": "#b9ffd3",
         "line-width": 2
@@ -2121,6 +2152,7 @@ function makePlanningMap() {
       id: "planning-buildings-fill",
       type: "fill",
       source: "planning-buildings",
+      layout: { "visibility": "visible" },
       paint: {
         "fill-color": "#b9a58a",
         "fill-opacity": 0.45
@@ -2131,6 +2163,7 @@ function makePlanningMap() {
       id: "planning-buildings-line",
       type: "line",
       source: "planning-buildings",
+      layout: { "visibility": "visible" },
       paint: {
         "line-color": "#f0d6a5",
         "line-width": 2
@@ -2481,6 +2514,7 @@ function renderCaptainPlanEditor() {
   const controls = $("captain-plan-controls");
   const status = $("captain-plan-status");
   if (!section || !controls || !status) return;
+  if ($("lobby-plan-screen")?.classList.contains("hidden")) return;
 
   if (!state.team) {
     section.classList.add("hidden");
