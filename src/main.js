@@ -683,7 +683,7 @@ function renderTeams(target, players, captains, admin = false) {
           ? `<span class="captain-badge" title="Capitán" aria-label="Capitán">C</span>`
           : "";
         const adminActions = admin
-          ? `<div class="lobby-member-actions"><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar a ${team === "red" ? "Army Rangers" : "Navy SEALs"}</button><button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button></div>`
+          ? `<div class="lobby-member-actions"><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar de equipo</button>${isCaptain ? "" : `<button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button>`}</div>`
           : "";
 
         return `<div class="lobby-member"><div class="lobby-member-main">${squadIdentity}<strong class="lobby-member-name"${nameStyle}>${esc(player.name)}</strong>${captainBadge}</div>${adminActions}</div>`;
@@ -4228,7 +4228,7 @@ async function loadAdminGames(preferredGame = undefined) {
       );
 
     select.innerHTML = `
-      <option value="" disabled hidden>Selecciona una partida...</option>
+      <option value="" disabled hidden selected>Selecciona una partida...</option>
       ${available.map(([id, item]) => {
         const gameCode = item.info.code || id;
         const gameStatus = item.info.status === "active"
@@ -4255,6 +4255,8 @@ async function loadAdminGames(preferredGame = undefined) {
       ? `${available.length} partidas disponibles.`
       : "No hay partidas sin finalizar.";
 
+    if (select.value !== state.adminGame) watchAdminGame();
+
   } catch (error) {
     console.error("Error cargando partidas:", error);
     select.innerHTML = `
@@ -4266,7 +4268,21 @@ async function loadAdminGames(preferredGame = undefined) {
       select.options.length === 1 && !select.value;
   }
 }
+// Perfiles anteriores al sistema de créditos: reciben el saldo inicial.
+async function assignMissingCredits() {
+  try {
+    const profiles = (await get(dbRef("profiles"))).val() || {};
+    await Promise.all(
+      Object.entries(profiles)
+        .filter(([, p]) => typeof p.credits !== "number")
+        .map(([uid]) => set(dbRef(`profiles/${uid}/credits`), INITIAL_CREDITS)),
+    );
+  } catch (e) {
+    toast(`No se pudieron asignar los créditos: ${e.message}`);
+  }
+}
 function loadAdmin() {
+  assignMissingCredits();
   unsub(state.adminUnsubs);
   state.adminUnsubs.push(
     onValue(
@@ -4335,11 +4351,6 @@ async function approvePlayer(uid, r) {
   }
 }
 function renderProfiles(items) {
-  // Perfiles anteriores al sistema de créditos: reciben el saldo inicial.
-  for (const [uid, p] of Object.entries(items)) {
-    if (typeof p.credits !== "number")
-      set(dbRef(`profiles/${uid}/credits`), INITIAL_CREDITS).catch((e) => toast(e.message));
-  }
   $("players-list").innerHTML =
     Object.entries(items)
       .map(
@@ -4391,11 +4402,17 @@ async function watchAdminGame() {
   state.adminGame = g;
   state.adminInLobby = false;
   state.adminJoinedTeam = "";
-  $("admin-lobby").innerHTML = "";
+  state.adminLobby = {};
+  state.adminCaptains = {};
+  state.adminGameStatus = "";
   $("admin-captains").innerHTML = "";
+  $("admin-game-status").textContent = "";
+  $("close-game-btn").classList.add("hidden");
+  renderAdminGame();
   if (!g) return;
   try {
     const info = await get(dbRef(`games/${g}/info`));
+    if (state.adminGame !== g) return;
     if (!info.exists()) throw Error("Partida inexistente.");
     state.adminGameUnsubs.push(
       onValue(dbRef(`games/${g}/lobby`), (s) => {
@@ -4413,15 +4430,13 @@ async function watchAdminGame() {
       onValue(dbRef(`games/${g}/info`), (s) => {
 
   const status = s.val()?.status;
-
-  $("admin-game-status").textContent =
-    `Partida ${g}: ${status || "sin estado"}`;
-
+  state.adminGameStatus = status || "";
 
 $("close-game-btn").classList.toggle(
 "hidden",
 status !== "active" && status !== "waiting"
 );
+renderAdminGame();
 
 }),
     );
@@ -4430,7 +4445,14 @@ status !== "active" && status !== "waiting"
   }
 }
 function renderAdminGame() {
-  renderTeams("admin-lobby", state.adminLobby, state.adminCaptains, !state.adminInLobby);
+  // Los equipos solo se muestran mientras todavía se pueden editar.
+  const editable = !!state.adminGame && !state.adminInLobby &&
+    state.adminGameStatus === "waiting";
+  if (editable) {
+    renderTeams("admin-lobby", state.adminLobby, state.adminCaptains, true);
+  } else {
+    $("admin-lobby").innerHTML = "";
+  }
   updateAdminAccess();
 }
 function updateAdminAccess() {
@@ -4440,13 +4462,16 @@ function updateAdminAccess() {
   const status = $("admin-game-status");
   const choose = $("admin-join-team");
   const access = $("admin-enter-lobby-btn");
-  if (choose) choose.classList.toggle("hidden", joined || state.adminInLobby);
+  if (choose) choose.classList.toggle("hidden",
+    joined || state.adminInLobby || state.adminGameStatus !== "waiting");
   if (access) {
     access.classList.toggle("hidden", !g || !bothCaptains || state.adminInLobby);
     access.disabled = joined && !state.adminLobby[state.uid]?.team;
     access.textContent = joined ? "Acceder a sala de espera como jugador" : "Acceder a sala de espera";
   }
-  if (status && g && !state.adminInLobby) {
+  if (status && g && state.adminGameStatus === "active") {
+    status.textContent = `Partida ${g}: en curso`;
+  } else if (status && g && state.adminGameStatus === "waiting" && !state.adminInLobby) {
     status.textContent = `Partida ${g}: ${bothCaptains ? "ambos capitanes asignados" : "faltan capitanes"}` +
       (joined ? " · Has elegido equipo para participar." : " · Puedes participar o permanecer como administrador.");
   }
