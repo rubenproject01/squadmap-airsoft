@@ -2405,7 +2405,7 @@ function tacticalActionSvg(action) {
       <path d="M3 21 21 3"/>
     `,
     stairs: `
-      <path d="M8 55V43H22V31H36V19H56M8 55H56"/>
+      <path d="M3 20.6V16.1H8.25V11.6H13.5V7.1H21M3 20.6H21"/>
     `
   };
 
@@ -2912,6 +2912,13 @@ function refreshHoldAnchorAcknowledgements() {
     el.classList.toggle("hold-anchor-active", active);
     el.classList.toggle("hold-anchor-acknowledged", acknowledged);
     el.classList.toggle("hold-anchor-awaiting", active && !acknowledged);
+
+    // Al confirmar la posición, sustituir el número parpadeante por
+    // el mismo escudo que utiliza el botón de planificación táctica.
+    const confirmedIcon = tacticalActionSvg("hold");
+    const numberedBadge = `<span class="plan-hold-number-badge" style="--plan-hold-color:${SQUAD_COLORS[squad] || "#fff"}">${number}</span>`;
+    const nextContent = acknowledged ? confirmedIcon : numberedBadge;
+    if (el.innerHTML !== nextContent) el.innerHTML = nextContent;
   }
 }
 
