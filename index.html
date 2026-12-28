@@ -22,6 +22,9 @@
   <!-- Evita mostrar el panel de acceso mientras se restaura la sesión -->
   <style>
     html.app-loading #setup-panel,
+    html.app-loading #join-panel,
+    html.app-loading #stats-panel,
+    html.app-loading #soloplan-panel,
     html.app-loading #lobby-panel,
     html.app-loading #game-panel,
     html.app-loading #admin-panel,
@@ -125,31 +128,45 @@
         </div>
 
         <div id="player-session" class="hidden">
-          <h1>Entrar en una partida</h1>
+          <h1>Menú de jugador</h1>
           <p class="muted"><strong id="logged-player-name"></strong></p>
 
-          <label>Código de partida
-            <input id="game-code" maxlength="32" autocapitalize="characters" placeholder="Ej. CAMPO01" />
-          </label>
-
-          <p id="setup-error" class="error" role="alert"></p>
-
-          <button id="join-btn" class="primary" type="button">
-            Entrar en la partida
-          </button>
-
-          <button id="change-password-btn" class="quiet full-button" type="button">
-            Cambiar contraseña
-          </button>
-
-          <button id="player-logout-btn" class="quiet full-button" type="button">
-            Cerrar sesión
-          </button>
+          <button id="menu-join-btn" class="primary full-button" type="button">Entrar en partida</button>
+          <button id="menu-stats-btn" class="secondary full-button" type="button">Estadísticas del jugador</button>
+          <button id="menu-plan-btn" class="secondary full-button" type="button">Crear plan táctico</button>
+          <button id="change-password-btn" class="quiet full-button" type="button">Cambiar contraseña</button>
+          <button id="player-logout-btn" class="quiet full-button" type="button">Cerrar sesión</button>
         </div>
         <footer>
           SquadMap Airsoft © · Ruben Project · Ribera
           <span id="current-year"></span>
         </footer>
+      </section>
+
+      <section id="join-panel" class="panel hidden">
+        <h1>Entrar en partida</h1>
+        <label>Código de partida
+          <input id="game-code" maxlength="32" autocapitalize="characters" placeholder="Ej. CAMPO01" />
+        </label>
+        <p id="setup-error" class="error" role="alert"></p>
+        <button id="join-btn" class="primary" type="button">Entrar en la partida</button>
+        <button id="back-from-join-btn" class="quiet full-button" type="button">Volver</button>
+      </section>
+
+      <section id="stats-panel" class="panel hidden">
+        <h1>Estadísticas del jugador</h1>
+        <p id="stats-status" class="admin-status" role="status"></p>
+        <dl id="stats-list" class="stats-list"></dl>
+        <button id="back-from-stats-btn" class="quiet full-button" type="button">Volver</button>
+      </section>
+
+      <section id="soloplan-panel" class="panel lobby-panel hidden">
+        <h1>Crear plan táctico</h1>
+        <p class="muted">Toca el mapa para añadir puntos. El borrador se guarda en este dispositivo.</p>
+        <div id="solo-planning-map" aria-label="Mapa de plan táctico propio"></div>
+        <div id="solo-plan-controls"></div>
+        <button id="download-plan-btn" class="primary full-button" type="button">Descargar plan (PNG)</button>
+        <button id="back-from-soloplan-btn" class="quiet full-button" type="button">Volver</button>
       </section>
 
       <section id="register-panel" class="panel hidden">

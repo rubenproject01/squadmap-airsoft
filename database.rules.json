@@ -154,6 +154,17 @@
         }
       }
     },
+    "playerStats": {
+      "$uid": {
+        ".read": "auth !== null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
+        "games": {
+          "$game": {
+            ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && !data.exists() && root.child('profiles').child($uid).child('active').val() === true && root.child('games').child($game).child('lobby').child($uid).exists()))",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
     "memberships": {
       "$uid": {
         "$game": {
