@@ -13,9 +13,23 @@
     "profiles": {
       "$uid": {
         ".read": "auth !== null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
-        ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+        ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'",
+        "credits": {
+          ".write": "newData.parent().child('lastChargedGame').isString() && auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child(newData.parent().child('lastChargedGame').val()).child('info').child('status').val() === 'active' && root.child('games').child(newData.parent().child('lastChargedGame').val()).child('lobby').child(auth.uid).exists() && root.child('games').child(newData.parent().child('lastChargedGame').val()).child('lobby').child($uid).exists() && root.child('playerCurrentGame').child($uid).val() === newData.parent().child('lastChargedGame').val() && !root.child('creditCharges').child(newData.parent().child('lastChargedGame').val()).child($uid).exists() && newData.parent().parent().parent().child('creditCharges').child(newData.parent().child('lastChargedGame').val()).child($uid).val() === true && root.child('profiles').child($uid).child('credits').isNumber() && root.child('profiles').child($uid).child('credits').val() >= 1 && newData.parent().parent().parent().child('profiles').child($uid).child('credits').val() === root.child('profiles').child($uid).child('credits').val() - 1 && newData.parent().parent().parent().child('profiles').child($uid).child('lastChargedGame').val() === newData.parent().child('lastChargedGame').val()"
+        },
+        "lastChargedGame": {
+          ".write": "newData.isString() && auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child(newData.val()).child('info').child('status').val() === 'active' && root.child('games').child(newData.val()).child('lobby').child(auth.uid).exists() && root.child('games').child(newData.val()).child('lobby').child($uid).exists() && root.child('playerCurrentGame').child($uid).val() === newData.val() && !root.child('creditCharges').child(newData.val()).child($uid).exists() && newData.parent().parent().parent().child('creditCharges').child(newData.val()).child($uid).val() === true && root.child('profiles').child($uid).child('credits').isNumber() && root.child('profiles').child($uid).child('credits').val() >= 1 && newData.parent().parent().parent().child('profiles').child($uid).child('credits').val() === root.child('profiles').child($uid).child('credits').val() - 1 && newData.parent().parent().parent().child('profiles').child($uid).child('lastChargedGame').val() === newData.val()"
+        }
       },
       ".read": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'"
+    },
+    "creditCharges": {
+      "$game": {
+        "$uid": {
+          ".read": "auth !== null && (auth.uid === $uid || auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2')",
+          ".write": "newData.val() === true && auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).exists() && root.child('games').child($game).child('lobby').child($uid).exists() && root.child('playerCurrentGame').child($uid).val() === $game && !root.child('creditCharges').child($game).child($uid).exists() && newData.parent().parent().parent().child('creditCharges').child($game).child($uid).val() === true && root.child('profiles').child($uid).child('credits').isNumber() && root.child('profiles').child($uid).child('credits').val() >= 1 && newData.parent().parent().parent().child('profiles').child($uid).child('credits').val() === root.child('profiles').child($uid).child('credits').val() - 1 && newData.parent().parent().parent().child('profiles').child($uid).child('lastChargedGame').val() === $game"
+        }
+      }
     },
     "playerCurrentGame": {
       "$uid": {
@@ -50,7 +64,7 @@
         "lobby": {
           ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
           "$uid": {
-            ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'waiting'))",
+            ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('credits').val() >= 1 && root.child('games').child($game).child('info').child('status').val() === 'waiting'))",
             ".validate": "newData.hasChildren(['name','team','joinedAt']) && newData.child('name').isString() && (newData.child('team').val() === 'red' || newData.child('team').val() === 'blue') && newData.child('joinedAt').isNumber()"
           }
         },
@@ -77,13 +91,13 @@
             ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
             "help": {
               "$uid": {
-                ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+                ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('creditCharges').child($game).child(auth.uid).val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
                 ".validate": "newData.hasChildren(['lat','lng','createdAt','expiresAt','createdBy','team']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 100000 && newData.child('createdBy').val() === $uid && newData.child('team').val() === $team"
               }
             },
             "enemy": {
               "$uid": {
-                ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+                ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('creditCharges').child($game).child(auth.uid).val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
                 ".validate": "newData.hasChildren(['lat','lng','createdAt','expiresAt','createdBy','team']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 100000 && newData.child('createdBy').val() === $uid && newData.child('team').val() === $team"
               }
             }
@@ -93,7 +107,7 @@
           "$team": {
             ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
             "$uid": {
-              ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
+              ".write": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (auth.uid === $uid && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('creditCharges').child($game).child(auth.uid).val() === true && root.child('games').child($game).child('info').child('status').val() === 'active' && root.child('games').child($game).child('lobby').child(auth.uid).child('team').val() === $team))",
               ".validate": "newData.hasChildren(['uid','name','team','online']) && newData.child('uid').val() === $uid && newData.child('name').isString() && newData.child('team').val() === $team && newData.child('online').isBoolean() && (!newData.child('lat').exists() || (newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90)) && (!newData.child('lng').exists() || (newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180))"
             }
           }

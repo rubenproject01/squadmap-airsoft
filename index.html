@@ -31,6 +31,7 @@
     html.app-loading #team-panel,
     html.app-loading #register-panel,
     html.app-loading #password-panel,
+    html.app-loading #forgot-panel,
     html.app-loading #admin-login-panel {
       visibility: hidden;
     }
@@ -190,6 +191,21 @@
         <p id="register-status" class="admin-status" role="status"></p>
 
         <button id="back-from-register-btn" class="quiet full-button" type="button">Volver</button>
+      </section>
+
+      <section id="forgot-panel" class="panel hidden">
+        <h1>¿Has olvidado tu contraseña?</h1>
+        <p class="muted">Escribe tu correo y te enviaremos un enlace para crear una nueva.</p>
+
+        <label>Correo electrónico
+          <input id="forgot-email" type="email" maxlength="254" autocomplete="username"
+            placeholder="jugador@correo.com" />
+        </label>
+
+        <button id="forgot-confirm-btn" class="primary" type="button">Confirmar</button>
+        <p id="forgot-status" class="admin-status" role="status"></p>
+
+        <button id="back-from-forgot-btn" class="quiet full-button" type="button">Volver</button>
       </section>
 
       <section id="password-panel" class="panel hidden">

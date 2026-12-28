@@ -1,4 +1,4 @@
-const CACHE = "squadmap-shell-v9-death-admin";
+const CACHE = "squadmap-shell-v11-creditos";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest"];
 
 self.addEventListener("install", event => {
