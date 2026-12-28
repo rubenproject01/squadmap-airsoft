@@ -1758,9 +1758,11 @@ const nextPast = gameMode && index < previousHoldPointIndex;
       // cuando pertenecen al tramo que se está recorriendo.
       if (gameMode && !isHold && !isOnCurrentSegment) return;
       const pendingIcon = gameMode && isHold && pointIndex !== activeHoldPointIndex;
+      // Cada marcador es una única imagen opaca: círculo + símbolo.
+      // Así el icono más reciente tapa por completo los símbolos anteriores.
       const actionIcon = point.action === "hold"
-        ? `captain-plan-hold-${point.holdNumber || 1}`
-        : TACTICAL_ACTIONS[point.action].icon;
+        ? `captain-plan-${squad}-hold-${point.holdNumber || 1}`
+        : `captain-plan-${squad}-${point.action}`;
       features.push({
         type: "Feature",
         properties: {
@@ -1800,83 +1802,66 @@ const TACTICAL_ACTIONS = {
 };
 
 function registerCaptainPlanIcons(map) {
-  const drawIcon = (name, draw) => {
-    if (map.hasImage(name)) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = 64;
-    canvas.height = 64;
-    const ctx = canvas.getContext("2d");
-
-    ctx.strokeStyle = "#ffffff";
-    ctx.fillStyle = "#ffffff";
-    ctx.lineWidth = 5;
+  const drawGlyph = (ctx, action, number, color) => {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = action === "stairs" ? 6 : 5;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    draw(ctx);
-
-    map.addImage(
-      name,
-      ctx.getImageData(0, 0, 64, 64),
-      { pixelRatio: 2, sdf: true }
-    );
-  };
-
-  // Escudo numerado para las órdenes de mantener posición (1-30).
-  for (let number = 1; number <= 30; number++) {
-    drawIcon(`captain-plan-hold-${number}`, ctx => {
+    if (action === "hold") {
       ctx.beginPath();
-      ctx.moveTo(13, 7);
-      ctx.lineTo(51, 7);
-      ctx.lineTo(48, 32);
+      ctx.moveTo(13, 7); ctx.lineTo(51, 7); ctx.lineTo(48, 32);
       ctx.quadraticCurveTo(45, 48, 32, 57);
       ctx.quadraticCurveTo(19, 48, 16, 32);
-      ctx.closePath();
-      ctx.stroke();
+      ctx.closePath(); ctx.stroke();
       ctx.font = number >= 10 ? "bold 25px Arial" : "bold 30px Arial";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(String(number), 32, 30);
-    });
+      return;
+    }
+    if (action === "stealth") {
+      ctx.beginPath();
+      ctx.moveTo(5, 32); ctx.quadraticCurveTo(32, 7, 59, 32);
+      ctx.quadraticCurveTo(32, 57, 5, 32); ctx.stroke();
+      ctx.beginPath(); ctx.arc(32, 32, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(10, 54); ctx.lineTo(54, 10); ctx.stroke();
+      return;
+    }
+    if (action === "stairs") {
+      ctx.beginPath();
+      ctx.moveTo(8, 55); ctx.lineTo(8, 43); ctx.lineTo(22, 43);
+      ctx.lineTo(22, 31); ctx.lineTo(36, 31); ctx.lineTo(36, 19);
+      ctx.lineTo(56, 19); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(8, 55); ctx.lineTo(56, 55); ctx.stroke();
+    }
+  };
+
+  // Círculo e icono se registran como una sola imagen opaca.
+  for (const squad of PLAN_SQUADS) {
+    const color = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+    const actions = [
+      ...Array.from({ length: 30 }, (_, index) => ({
+        action: "hold", number: index + 1,
+        name: `captain-plan-${squad}-hold-${index + 1}`
+      })),
+      { action: "stealth", name: `captain-plan-${squad}-stealth` },
+      { action: "stairs", name: `captain-plan-${squad}-stairs` }
+    ];
+    for (const item of actions) {
+      if (map.hasImage(item.name)) continue;
+      const canvas = document.createElement("canvas");
+      canvas.width = 64; canvas.height = 64;
+      const ctx = canvas.getContext("2d");
+      ctx.beginPath(); ctx.arc(32, 32, 29, 0, Math.PI * 2);
+      ctx.fillStyle = "#17231b"; ctx.fill();
+      ctx.strokeStyle = color; ctx.lineWidth = 4.5; ctx.stroke();
+      drawGlyph(ctx, item.action, item.number, color);
+      map.addImage(item.name, ctx.getImageData(0, 0, 64, 64), {
+        pixelRatio: 2, sdf: false
+      });
+    }
   }
-
-  // Ojo tachado: avanzar con sigilo.
-  drawIcon("captain-plan-stealth", ctx => {
-    ctx.beginPath();
-    ctx.moveTo(5, 32);
-    ctx.quadraticCurveTo(32, 7, 59, 32);
-    ctx.quadraticCurveTo(32, 57, 5, 32);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(32, 32, 7, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(10, 54);
-    ctx.lineTo(54, 10);
-    ctx.stroke();
-  });
-
-  // Escalera más legible: peldaños anchos y contrahuellas bien definidas.
-  drawIcon("captain-plan-stairs", ctx => {
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(8, 55);
-    ctx.lineTo(8, 43);
-    ctx.lineTo(22, 43);
-    ctx.lineTo(22, 31);
-    ctx.lineTo(36, 31);
-    ctx.lineTo(36, 19);
-    ctx.lineTo(56, 19);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(8, 55);
-    ctx.lineTo(56, 55);
-    ctx.stroke();
-  });
 }
-
 function addCaptainPlanLayers(map, prefix) {
   const sourceId = `${prefix}-source`;
   if (map.getSource(sourceId)) return;
@@ -1954,26 +1939,6 @@ function addCaptainPlanLayers(map, prefix) {
     }
   });
 
-  // Círculo de fondo para que el símbolo destaque en cualquier terreno.
-  map.addLayer({
-    id: `${prefix}-action-circles`,
-    type: "circle",
-    source: sourceId,
-    filter: [
-      "all",
-      ["==", ["geometry-type"], "Point"],
-      ["==", ["get", "kind"], "action"]
-    ],
-    paint: {
-      "circle-radius": 11.475,
-      "circle-color": "#17231b",
-      "circle-opacity": ["case", ["==", ["get", "pending"], true], 0, 0.82],
-      "circle-stroke-color": squadColor,
-      "circle-stroke-width": 2.25,
-      "circle-stroke-opacity": ["case", ["==", ["get", "pending"], true], 0, 0.86]
-    }
-  });
-
   // Símbolo de la instrucción dentro del círculo.
   map.addLayer({
     id: `${prefix}-action-icons`,
@@ -1986,15 +1951,13 @@ function addCaptainPlanLayers(map, prefix) {
     ],
     layout: {
       "icon-image": ["get", "actionIcon"],
-      "icon-size": 0.54,
+      "icon-size": 0.72,
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
       "symbol-z-order": "source",
       "symbol-sort-key": ["get", "sequence"]
     },
     paint: {
-      // El símbolo interior usa el mismo color que el escuadrón en ambos mapas.
-      "icon-color": squadColor,
       "icon-opacity": prefix === "game-plan"
         ? getGamePlanIconOpacityExpression()
         : ["case", ["==", ["get", "pending"], true], 0.2, 1]
