@@ -3789,7 +3789,7 @@ const playerRows = players.map(player => {
   return `
     <div class="result-player-row">
       ${marker}
-      <span class="result-player-name">${esc(player.name || "Jugador")}</span>
+<span class="result-player-name" style="${dead ? 'color:#ef4444;' : ''}">${esc(player.name || "Jugador")}</span>
     </div>
   `;
 }).join("");
