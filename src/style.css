@@ -835,12 +835,31 @@ body {
 .squad-alive-count.squad-alfa { background: #4f9d69; color: #07180d; }
 .squad-alive-count.squad-beta { background: #c7a747; color: #211a06; }
 .squad-alive-count.squad-charlie { background: #8b6bb1; color: #fff; }
-.plan-hold-anchor-marker[data-inactive="true"] { opacity: .38 !important; }
+/* Solo se muestra el icono de mantener posición activo */
+/* Solo se muestra el icono de mantener posición activo */
+.plan-hold-anchor-marker[data-inactive="true"] {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  animation: none !important;
+}
 .hold-anchor-awaiting { animation: none; }
 .hold-anchor-active.hold-anchor-awaiting .plan-hold-number-badge { animation: hold-anchor-pulse 1.15s ease-in-out infinite; }
 .hold-anchor-acknowledged .plan-hold-number-badge { animation: none; }
-.plan-hold-anchor-marker[data-inactive="true"] { animation: none !important; pointer-events: none !important; }
-.plan-hold-anchor-marker[data-inactive="true"] .plan-hold-number-badge { animation: none !important; }
+/* Solo se muestra el icono de mantener posición activo */
+.plan-hold-anchor-marker[data-inactive="true"] {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  animation: none !important;
+}
+/* Solo se muestra el icono de mantener posición activo */
+.plan-hold-anchor-marker[data-inactive="true"] {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  animation: none !important;
+}
 @keyframes hold-anchor-pulse {
   0%, 100% { transform: scale(1); filter: brightness(1); box-shadow: 0 1px 4px #000b; }
   50% { transform: scale(1.2); filter: brightness(1.8); box-shadow: 0 0 0 7px #f4df3980, 0 2px 8px #000b; }
@@ -854,4 +873,25 @@ body {
   min-height: 0 !important;
   padding-top: 0.8em !important;
   padding-bottom: 0.8em !important;
+}
+/* Banner: contadores a la izquierda y estado del capitán a la derecha */
+.squad-alive-banner-content {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.squad-captain-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-left: auto;
+  white-space: nowrap;
+  color: #fff !important;
+  font-weight: 800;
+}
+
+.squad-captain-status .captain-badge {
+  flex: 0 0 21px;
+  margin-left: 0;
 }
