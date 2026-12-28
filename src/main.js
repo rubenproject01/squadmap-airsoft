@@ -2405,7 +2405,7 @@ function tacticalActionSvg(action) {
       <path d="M3 21 21 3"/>
     `,
     stairs: `
-      <path d="M3 21v-6h5v-5h6V5h7"/>
+      <path d="M8 55V43H22V31H36V19H56M8 55H56"/>
     `
   };
 
@@ -2706,6 +2706,14 @@ function getVisiblePlanSquads() {
 function fitMapToVisibleCaptainPlans(animate = true) {
   const map = state.map;
   if (!map) return;
+
+  // Mantener el encuadre fijo mientras el capitán está ampliando una ruta.
+  // También bloquea los reajustes provocados por la sincronización de Firebase.
+  if (state.started && state.planGameEditing &&
+      state.planGameToolsVisible && state.planGamePlacingSquad) {
+    cancelMapIdleRouteZoom();
+    return;
+  }
   if (!map.isStyleLoaded?.()) {
     if (!map.__squadPlanFitWaiting) {
       map.__squadPlanFitWaiting = true;
@@ -2988,7 +2996,9 @@ function cancelMapIdleRouteZoom() {
 
 function scheduleMapIdleRouteZoom() {
   // No reajustar el zoom mientras el capitán amplía una ruta.
-  if (state.planGameEditing && state.planGameToolsVisible) {
+  if (state.planGameEditing &&
+      state.planGameToolsVisible &&
+      state.planGamePlacingSquad) {
     cancelMapIdleRouteZoom();
     return;
   }
