@@ -148,6 +148,8 @@ planSuppressNextClick: null,
   gameStartedAt: 0,
   gameResultShown: false,
   captainDeathAlertDismissed: false,
+  lobbySquadsChanged: false,
+  lobbyPlanChanged: false,
 };
 const SQUAD_COLORS = { alfa: "#4f9d69", beta: "#c7a747", charlie: "#8b6bb1" };
 const SQUAD_DARK_COLORS = { alfa: "#244b32", beta: "#66551f", charlie: "#443258" };
@@ -664,8 +666,11 @@ function renderTeams(target, players, captains, admin = false) {
 function enterLobby() {
   unsub(state.lobbyUnsubs);
   state.started = false;
+  state.lobbySquadsChanged = false;
+  state.lobbyPlanChanged = false;
   $("lobby-title").textContent = `Partida ${state.game}`;
   showOnly("lobby-panel");
+  showLobbyScreen("home");
   makePlanningMap();
   const g = state.game;
   state.lobbyUnsubs.push(
@@ -708,14 +713,7 @@ if (me && me.team !== state.team) {
     onValue(dbRef(`games/${g}/startConfirmations`), (s) => {
       state.startConfirmations = s.val() || {};
       renderCaptainStartStatus();
-      maybeStartCaptainCountdown().catch((e) => toast(`No se pudo preparar la cuenta atrás: ${e.message}`));
     }, (e) => toast(`Error leyendo confirmaciones: ${e.message}`)),
-  );
-  state.lobbyUnsubs.push(
-    onValue(dbRef(`games/${g}/startControl/countdown`), (s) => {
-      const countdown = s.val();
-      if (countdown?.endsAt) beginCaptainCountdown(Number(countdown.endsAt));
-    }, (e) => toast(`Error leyendo cuenta atrás: ${e.message}`)),
   );
   state.lobbyUnsubs.push(
     onValue(
@@ -778,17 +776,16 @@ function renderLobby() {
   );
 
   const captain = !!state.team && state.captains?.[state.team] === state.uid;
-  $("captain-controls").classList.toggle("hidden", !captain);
-
-  if (captain) {
-    $("captain-assignments").innerHTML = mine
+  const assignments = $("captain-assignments");
+  if (assignments) {
+    assignments.innerHTML = mine
       .map(([uid, player]) => {
         const squad = squadFor(uid);
         const squadColor = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
         return `
           <label class="squad-player-row">
             <strong style="color:${squadColor}">${squadBadgeSvg(squad)}${esc(player.name)}</strong>
-            <select data-squad-uid="${esc(uid)}">
+            <select data-squad-uid="${esc(uid)}" ${captain ? "" : "disabled"}>
               ${["alfa", "beta", "charlie"].map((value) =>
                 `<option value="${value}" ${squad === value ? "selected" : ""}>${value[0].toUpperCase() + value.slice(1)}</option>`
               ).join("")}
@@ -798,29 +795,57 @@ function renderLobby() {
       })
       .join("");
 
-    $("captain-assignments")
-      .querySelectorAll("select")
-      .forEach((select) =>
-        select.addEventListener("change", async () => {
-          try {
-            if (select.value) {
-              await set(
-                dbRef(`games/${state.game}/squads/${state.team}/${select.dataset.squadUid}`),
-                select.value,
-              );
-            } else {
-              await remove(
-                dbRef(`games/${state.game}/squads/${state.team}/${select.dataset.squadUid}`),
-              );
-            }
-          } catch (error) {
-            toast(error.message);
+    assignments.querySelectorAll("select").forEach((select) => {
+      if (!captain) return;
+      select.addEventListener("change", async () => {
+        try {
+          if (select.value) {
+            await set(
+              dbRef(`games/${state.game}/squads/${state.team}/${select.dataset.squadUid}`),
+              select.value,
+            );
+          } else {
+            await remove(
+              dbRef(`games/${state.game}/squads/${state.team}/${select.dataset.squadUid}`),
+            );
           }
-        }),
-      );
+          state.lobbySquadsChanged = true;
+          updateLobbyNavigationButtons();
+        } catch (error) {
+          toast(error.message);
+        }
+      });
+    });
   }
 
+  const squadHelp = $("squad-screen-help");
+  if (squadHelp) {
+    squadHelp.textContent = captain
+      ? "Asigna cada jugador a Alfa, Beta o Charlie."
+      : "Consulta la distribución de escuadras. Solo el capitán puede modificarla.";
+  }
+  updateLobbyNavigationButtons();
   renderCaptainPlanEditor();
+}
+
+function updateLobbyNavigationButtons() {
+  $("open-squads-screen-btn")?.classList.toggle("is-done", !!state.lobbySquadsChanged);
+  $("open-plan-screen-btn")?.classList.toggle("is-done", !!state.lobbyPlanChanged);
+}
+
+function showLobbyScreen(screen) {
+  const home = $("lobby-home");
+  const squads = $("lobby-squads-screen");
+  const plan = $("lobby-plan-screen");
+  if (!home || !squads || !plan) return;
+
+  home.classList.toggle("hidden", screen !== "home");
+  squads.classList.toggle("hidden", screen !== "squads");
+  plan.classList.toggle("hidden", screen !== "plan");
+
+  if (screen === "plan") {
+    requestAnimationFrame(() => state.planningMap?.resize());
+  }
 }
 
 async function startGame() {
@@ -1096,11 +1121,13 @@ function renderCaptainStartStatus() {
   if (!status || !button) return;
   const red = state.startConfirmations?.red?.confirmed === true;
   const blue = state.startConfirmations?.blue?.confirmed === true;
-  status.textContent = `Confirmaciones: Navy SEALs ${red ? "✓" : "pendiente"} · Army Rangers ${blue ? "✓" : "pendiente"}`;
+  status.textContent = `Confirmaciones: Navy SEALs ${red ? "✓ confirmado" : "pendiente"} · Army Rangers ${blue ? "✓ confirmado" : "pendiente"}`;
   const isCaptain = state.captains?.[state.team] === state.uid;
+  const confirmed = state.startConfirmations?.[state.team]?.confirmed === true;
   button.classList.toggle("hidden", !isCaptain);
-  button.disabled = !isCaptain || state.startConfirmations?.[state.team]?.confirmed === true;
-  if (button.disabled && isCaptain) button.textContent = "Confirmación enviada";
+  button.classList.toggle("is-confirmed", confirmed && isCaptain);
+  button.disabled = !isCaptain || confirmed;
+  button.textContent = confirmed ? "Confirmación enviada" : "Confirmar preparación";
 }
 
 async function confirmCaptainStart() {
@@ -1145,56 +1172,6 @@ async function confirmCaptainStart() {
     toast(`No se pudo confirmar: ${e.message}`);
   }
 }
-
-async function maybeStartCaptainCountdown() {
-  if (state.startConfirmations?.red?.confirmed !== true ||
-      state.startConfirmations?.blue?.confirmed !== true ||
-      !state.game) return;
-  const countdownRef = dbRef(`games/${state.game}/startControl/countdown`);
-  const result = await runTransaction(countdownRef, (current) => {
-    if (current) return;
-    const now = Date.now();
-    return { endsAt: now + 5000, createdAt: now };
-  }, { applyLocally: false });
-  if (result.snapshot?.exists()) {
-    const endsAt = Number(result.snapshot.val()?.endsAt);
-    if (endsAt) beginCaptainCountdown(endsAt);
-  }
-}
-
-function beginCaptainCountdown(endsAt) {
-  if (!Number.isFinite(endsAt) || state.started || state.gameOver) return;
-  if (state.startCountdownEndsAt === endsAt && state.startCountdownTimer) return;
-  if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
-  if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
-  state.startCountdownEndsAt = endsAt;
-  const status = $("captain-start-status");
-  const tick = () => {
-    const seconds = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
-    if (status) status.textContent = seconds > 0
-      ? `¡Confirmados los dos equipos! La partida comienza en ${seconds}…`
-      : "Iniciando partida…";
-    if (seconds <= 0 && state.startCountdownInterval) {
-      clearInterval(state.startCountdownInterval);
-      state.startCountdownInterval = null;
-    }
-  };
-  tick();
-  state.startCountdownInterval = setInterval(tick, 200);
-  state.startCountdownTimer = setTimeout(async () => {
-    state.startCountdownTimer = null;
-    if (state.started || !state.game) return;
-    try {
-      await update(dbRef(`games/${state.game}/info`), {
-        status: "active",
-        startedAt: endsAt,
-      });
-    } catch (e) {
-      toast(`No se pudo iniciar la partida: ${e.message}`);
-    }
-  }, Math.max(0, endsAt - Date.now()));
-}
-
 
 function updateCaptainOrderControls() {
   const controls = $("captain-order-controls");
@@ -2138,6 +2115,12 @@ function subscribeCaptainPlans() {
     dbRef(`games/${state.game}/captainPlans/${state.team}`),
     snap => {
       state.captainPlans = snap.val() || {};
+      if (!state.started && Object.values(state.captainPlans).some(plan =>
+        Array.isArray(plan?.points) && plan.points.length > 0
+      )) {
+        state.lobbyPlanChanged = true;
+        updateLobbyNavigationButtons();
+      }
 
       if (!state.planEditing) {
         for (const squad of PLAN_SQUADS) {
@@ -2283,6 +2266,10 @@ async function persistCaptainPlan(squad) {
 
   try {
     await nextWrite;
+    if (!state.started) {
+      state.lobbyPlanChanged = true;
+      updateLobbyNavigationButtons();
+    }
     const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
 
     return true;
@@ -4364,6 +4351,10 @@ $("back-from-team-btn").addEventListener("click", () => {
   showOnly("setup-panel");
 });
 $("leave-lobby-btn").addEventListener("click", () => leaveGame());
+$("open-squads-screen-btn").addEventListener("click", () => showLobbyScreen("squads"));
+$("open-plan-screen-btn").addEventListener("click", () => showLobbyScreen("plan"));
+$("back-from-squads-screen-btn").addEventListener("click", () => showLobbyScreen("home"));
+$("back-from-plan-screen-btn").addEventListener("click", () => showLobbyScreen("home"));
 $("leave-btn").addEventListener("click", confirmDeath);
 $("game-result-close").addEventListener("click", () => $("game-result-dialog").close());
 $("show-admin-btn").addEventListener("click", () =>

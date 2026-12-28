@@ -975,3 +975,49 @@ body {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+
+/* Navegación independiente de las secciones de preparación de la sala */
+.lobby-navigation {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.lobby-nav-button {
+  min-height: 58px;
+  margin-top: 0;
+  white-space: normal;
+}
+.lobby-nav-button.is-done,
+#captain-confirm-start-btn.is-confirmed {
+  background: #23834d;
+  color: #fff;
+}
+#lobby-confirmation-area {
+  border-top: 1px solid #ffffff20;
+  padding-top: 12px;
+}
+#captain-confirm-start-btn {
+  margin-top: 0;
+}
+.lobby-subscreen-header {
+  align-items: center;
+  margin-bottom: 12px;
+}
+.lobby-subscreen-header h2 {
+  margin: 0;
+}
+#captain-assignments select:disabled {
+  opacity: .8;
+  cursor: default;
+}
+@media (max-width: 520px) {
+  .lobby-navigation {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .lobby-nav-button {
+    min-height: 50px;
+  }
+}
