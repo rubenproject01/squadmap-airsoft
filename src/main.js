@@ -4269,6 +4269,9 @@ async function loadAdminGames(preferredGame = undefined) {
     if (available.some(([id]) => id === previous)) {
       select.value = previous;
     }
+    if (state.uid !== ADMIN_UID && available.length) {
+      select.value = available[0][0];
+    }
 
     select.disabled = available.length === 0;
 
@@ -4277,6 +4280,7 @@ async function loadAdminGames(preferredGame = undefined) {
       : "No hay partidas sin finalizar.";
 
     if (select.value !== state.adminGame) watchAdminGame();
+    updateOrganizerSections();
 
   } catch (error) {
     console.error("Error cargando partidas:", error);
@@ -4284,6 +4288,7 @@ async function loadAdminGames(preferredGame = undefined) {
       <option value="">Error al cargar las partidas</option>
     `;
     status.textContent = error.message;
+    if (state.uid !== ADMIN_UID) toast(`No se pudo cargar tu partida: ${error.message}`);
   } finally {
     select.disabled = !select.options.length ||
       select.options.length === 1 && !select.value;
@@ -4310,6 +4315,14 @@ function setupControlPanel() {
   // No arrastrar la selección de una sesión anterior.
   $("admin-game-code").innerHTML = "";
   $("create-game-status").textContent = "";
+  // El organizador solo tiene una partida: no hay nada que elegir ni actualizar.
+  for (const id of ["admin-game-picker", "admin-refresh-games-btn", "admin-game-list-status"]) {
+    $(id).classList.toggle("hidden", !isAdmin);
+  }
+  // Para él, cada sección aparece al saber si ya tiene una partida abierta.
+  for (const id of ["admin-create-section", "admin-control-section"]) {
+    $(id).classList.toggle("hidden", !isAdmin);
+  }
   watchAdminGame();
 }
 function openOrganizerPanel() {
@@ -4319,16 +4332,17 @@ function openOrganizerPanel() {
   setupControlPanel();
   loadAdminGames();
 }
-// El administrador lee todas las partidas; un organizador, solo las suyas.
+// El administrador lee todas las partidas; un organizador, solo la suya.
 async function fetchControlGames() {
   if (state.uid === ADMIN_UID) return (await get(dbRef("games"))).val() || {};
-  const own = (await get(dbRef(`organizerGames/${state.uid}`))).val() || {};
-  return Object.fromEntries(
-    await Promise.all(
-      Object.keys(own).map(async (id) =>
-        [id, { info: (await get(dbRef(`games/${id}/info`))).val() }]),
-    ),
-  );
+  const id = (await get(dbRef(`organizerActiveGame/${state.uid}`))).val();
+  if (!id) return {};
+  return { [id]: { info: (await get(dbRef(`games/${id}/info`))).val() } };
+}
+function updateOrganizerSections() {
+  if (state.uid === ADMIN_UID) return;
+  $("admin-create-section").classList.toggle("hidden", !!state.adminGame);
+  $("admin-control-section").classList.toggle("hidden", !state.adminGame);
 }
 function loadAdmin() {
   setupControlPanel();
@@ -4440,7 +4454,8 @@ async function createGame() {
       [`games/${g}/info/createdAt`]: serverTimestamp(),
       [`games/${g}/info/createdBy`]: state.uid,
     };
-    if (state.uid !== ADMIN_UID) changes[`organizerGames/${state.uid}/${g}`] = true;
+    // Las reglas impiden tener dos partidas abiertas a la vez.
+    if (state.uid !== ADMIN_UID) changes[`organizerActiveGame/${state.uid}`] = g;
     await update(dbRef(), changes);
     $("create-game-status").textContent = `Sala ${g} creada.`;
 await loadAdminGames(g);
@@ -4484,6 +4499,8 @@ async function watchAdminGame() {
 
   const status = s.val()?.status;
   state.adminGameStatus = status || "";
+  // Si termina (también sola), el organizador ya puede crear otra.
+  if (status === "closed" && state.uid !== ADMIN_UID) loadAdminGames("");
 
 $("close-game-btn").classList.toggle(
 "hidden",
