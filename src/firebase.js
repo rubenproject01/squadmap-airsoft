@@ -21,7 +21,8 @@ import {
   serverTimestamp,
   remove,
   get,
-  runTransaction
+  runTransaction,
+  increment
 } from "firebase/database";
 
 import { firebaseConfig } from "./firebase-config.js";
@@ -196,5 +197,6 @@ export {
   serverTimestamp,
   remove,
   get,
-  runTransaction
+  runTransaction,
+  increment
 };

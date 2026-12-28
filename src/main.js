@@ -21,7 +21,8 @@ import {
   serverTimestamp,
   remove,
   get,
-  runTransaction
+  runTransaction,
+  increment
 } from "./firebase.js";
 
 // ============================================
@@ -74,6 +75,9 @@ document.addEventListener("visibilitychange", () => {
 // Los estilos se cargan desde el <link> de index.html para funcionar también
 // cuando GitHub Pages sirve la rama main directamente sin compilar Vite.
 const ADMIN_UID = "iEnHEWE4qNd7yFYEnJV9seoeQpp2";
+const INITIAL_CREDITS = 20;
+const NO_CREDITS_MESSAGE =
+  "No tienes créditos para jugar. Contacta con el administrador.";
 const $ = (id) => document.getElementById(id);
 const state = {
   map: null,
@@ -301,6 +305,7 @@ function showOnly(id) {
     "soloplan-panel",
     "register-panel",
     "password-panel",
+    "forgot-panel",
     "admin-login-panel",
     "admin-panel",
     "team-panel",
@@ -535,6 +540,11 @@ async function releaseGame(uid, game) {
   return result.committed;
 }
 
+async function requireCredits() {
+  const credits = (await get(dbRef(`profiles/${state.uid}/credits`))).val();
+  if (!(credits >= 1)) throw Error(NO_CREDITS_MESSAGE);
+}
+
 async function joinGame() {
   const g = code($("game-code").value);
   $("setup-error").textContent = "";
@@ -559,9 +569,22 @@ async function joinGame() {
     state.game = g;
     const me = await get(dbRef(`games/${g}/lobby/${state.uid}`));
     if (me.exists()) {
+      if (info.val().status === "waiting") {
+        await requireCredits();
+        // Recupera la reserva si había salido de la sala.
+        await reserveGame(state.uid, g);
+      } else {
+        const paid = await get(dbRef(`creditCharges/${g}/${state.uid}`));
+        if (paid.val() !== true) {
+          if ((await getCurrentGame(state.uid)) !== g)
+            throw Error("La partida ya ha comenzado y saliste antes de empezar.");
+          await requireCredits();
+        }
+      }
       state.team = me.val().team;
       enterLobby();
     } else if (info.val().status === "waiting") {
+      await requireCredits();
       $("team-game-label").textContent = `Partida ${g}`;
       showOnly("team-panel");
     } else throw Error("La partida ya ha comenzado y no estás inscrito.");
@@ -577,6 +600,7 @@ async function chooseTeam(team) {
       info = await get(dbRef(`games/${g}/info`));
     if (info.val()?.status !== "waiting")
       throw Error("La partida ya no está en espera.");
+    await requireCredits();
     await reserveGame(state.uid, g);
     await set(dbRef(`games/${g}/lobby/${state.uid}`), {
       name: state.name,
@@ -895,6 +919,21 @@ function showLobbyScreen(screen) {
 async function startGame() {
   if (!state.game || !state.uid) return;
 
+  // Sin crédito cobrado no se entra en la partida.
+  if (state.uid !== ADMIN_UID) {
+    const { game, team, uid } = state;
+    await chargeGameCredits(game);
+    const paid = await get(dbRef(`creditCharges/${game}/${uid}`));
+    if (paid.val() !== true) {
+      // Fuera del recuento de vivos, para no bloquear el final de la partida.
+      await remove(dbRef(`games/${game}/teamStatus/${team}/${uid}`)).catch(() => {});
+      state.started = false;
+      await leaveGame();
+      toast(NO_CREDITS_MESSAGE);
+      return;
+    }
+  }
+
   await Promise.all(
     Object.values(state.planWriteQueues || {}).map(write => write.catch(() => {}))
   );
@@ -986,6 +1025,26 @@ updateGameCaptainPlanRoute();
     console.error("Error iniciando partida:", e);
     $("gps-status").textContent = "Error de conexión";
     toast(`Error Firebase: ${e.message}`);
+  }
+}
+
+// Descuenta 1 crédito a cada jugador de la partida que acaba de empezar.
+// Lo intenta cada móvil conectado, así también paga quien tenga la app cerrada.
+// Las reglas de Firebase garantizan un único cobro por jugador y partida.
+async function chargeGameCredits(game) {
+  try {
+    const lobby = (await get(dbRef(`games/${game}/lobby`))).val() || {};
+    await Promise.allSettled(
+      Object.keys(lobby).map((uid) =>
+        update(dbRef(), {
+          [`creditCharges/${game}/${uid}`]: true,
+          [`profiles/${uid}/credits`]: increment(-1),
+          [`profiles/${uid}/lastChargedGame`]: game,
+        }),
+      ),
+    );
+  } catch (error) {
+    console.warn("No se pudieron descontar los créditos:", error);
   }
 }
 
@@ -4215,6 +4274,7 @@ async function approvePlayer(uid, r) {
       email: r.email.toLowerCase(),
       nickname,
       active: true,
+      credits: INITIAL_CREDITS,
       createdAt: serverTimestamp(),
       approvedBy: state.uid,
     });
@@ -4225,6 +4285,11 @@ async function approvePlayer(uid, r) {
   }
 }
 function renderProfiles(items) {
+  // Perfiles anteriores al sistema de créditos: reciben el saldo inicial.
+  for (const [uid, p] of Object.entries(items)) {
+    if (typeof p.credits !== "number")
+      set(dbRef(`profiles/${uid}/credits`), INITIAL_CREDITS).catch((e) => toast(e.message));
+  }
   $("players-list").innerHTML =
     Object.entries(items)
       .map(
@@ -4491,10 +4556,10 @@ $("player-password").addEventListener("keydown", (e) => {
   if (e.key === "Enter") playerLogin();
 });
 $("player-logout-btn").addEventListener("click", logout);
-$("forgot-password-btn").addEventListener("click", async () => {
-  const email = $("player-email").value.trim().toLowerCase();
-  const status = $("player-login-status");
-  const button = $("forgot-password-btn");
+async function sendPasswordReset() {
+  const email = $("forgot-email").value.trim().toLowerCase();
+  const status = $("forgot-status");
+  const button = $("forgot-confirm-btn");
 
   status.textContent = "";
 
@@ -4529,7 +4594,19 @@ $("forgot-password-btn").addEventListener("click", async () => {
   } finally {
     button.disabled = false;
   }
+}
+$("forgot-password-btn").addEventListener("click", () => {
+  $("forgot-email").value = $("player-email").value.trim();
+  $("forgot-status").textContent = "";
+  showOnly("forgot-panel");
 });
+$("forgot-confirm-btn").addEventListener("click", sendPasswordReset);
+$("forgot-email").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !$("forgot-confirm-btn").disabled) sendPasswordReset();
+});
+$("back-from-forgot-btn").addEventListener("click", () =>
+  showOnly("setup-panel"),
+);
 $("change-password-btn").addEventListener("click", () =>
   showOnly("password-panel"),
 );
