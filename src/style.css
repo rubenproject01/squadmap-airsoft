@@ -986,7 +986,9 @@ body {
   margin: 12px 0 16px;
 }
 .lobby-nav-button {
-  min-height: 58px;
+  min-height: 46px; /* 20% menos que los 58px originales */
+  padding-top: 9px;
+  padding-bottom: 9px;
   margin-top: 0;
   white-space: normal;
 }
@@ -1019,7 +1021,9 @@ body {
     gap: 8px;
   }
   .lobby-nav-button {
-    min-height: 50px;
+    min-height: 40px; /* 20% menos que los 50px originales */
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
 }
 #captain-start-status .pending {
@@ -1028,4 +1032,12 @@ body {
 
 #captain-start-status .confirmed {
   color: #28c76f;
+}
+
+
+/* En las subsecciones de preparación, ocultar el encabezado y el contenido
+   general de la sala; dejar visible únicamente la sección seleccionada. */
+#lobby-panel[data-active-screen="squads"] > :not(#lobby-squads-screen),
+#lobby-panel[data-active-screen="plan"] > :not(#lobby-plan-screen) {
+  display: none !important;
 }
