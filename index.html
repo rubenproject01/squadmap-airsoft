@@ -435,7 +435,19 @@
   </div>
 </dialog>
 
-  <dialog id="game-result-dialog" class="game-result-dialog" aria-labelledby="game-result-title">
+<dialog id="game-result-dialog" class="game-result-dialog" aria-labelledby="game-result-title">
+  <h2 id="game-result-title">Resultado de la partida</h2>
+
+  <p class="result-caption">Jugadores de ambos equipos</p>
+  <div id="game-result-survivors" class="result-survivors"></div>
+
+  <p class="result-caption">Tiempo total de partida</p>
+  <strong id="game-result-duration" class="result-duration">00:00</strong>
+
+  <div class="death-dialog-actions">
+    <button id="game-result-close" class="primary" type="button">Continuar</button>
+  </div>
+</dialog>
     <h2 id="game-result-title">Resultado de la partida</h2>
     <p class="result-caption">Jugadores sobrevivientes</p>
     <p id="game-result-survivors" class="result-survivors"></p>
