@@ -1,0 +1,4895 @@
+document.getElementById("current-year").textContent =
+  new Date().getFullYear();
+
+import maplibregl from "maplibre-gl";
+import { FIELD } from "./field.js";
+import { createSoloPlan } from "./solo-plan.js";
+import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
+import {
+  initializeFirebase,
+  createPlayerAccount,
+  signInPlayer,
+  signInAdmin,
+  signOutCurrentUser,
+  changePassword,
+  resetPassword,
+  dbRef,
+  set,
+  update,
+  onValue,
+  onDisconnect,
+  serverTimestamp,
+  remove,
+  get,
+  runTransaction,
+  increment
+} from "./firebase.js";
+
+// ============================================
+// SQUADMAP - PANTALLA SIEMPRE ENCENDIDA
+// ============================================
+let squadMapWakeLock = null;
+
+async function mantenerPantallaEncendida() {
+  if (!("wakeLock" in navigator)) return;
+
+  if (document.visibilityState !== "visible") return;
+
+  if (squadMapWakeLock && !squadMapWakeLock.released) return;
+
+  try {
+    squadMapWakeLock =
+      await navigator.wakeLock.request("screen");
+
+    console.log("SquadMap: pantalla activa");
+
+    squadMapWakeLock.addEventListener("release", () => {
+      squadMapWakeLock = null;
+    });
+
+  } catch (error) {
+    console.log("SquadMap: Wake Lock no disponible", error);
+    squadMapWakeLock = null;
+  }
+}
+
+// Intentar activar al abrir SquadMap
+mantenerPantallaEncendida();
+
+// Activar también al interactuar con la aplicación
+document.addEventListener(
+  "pointerdown",
+  mantenerPantallaEncendida
+);
+
+// Recuperar el bloqueo al volver a la aplicación
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    mantenerPantallaEncendida();
+  }
+});
+// ============================================
+
+
+
+// Los estilos se cargan desde el <link> de index.html para funcionar también
+// cuando GitHub Pages sirve la rama main directamente sin compilar Vite.
+const ADMIN_UID = "iEnHEWE4qNd7yFYEnJV9seoeQpp2";
+const INITIAL_CREDITS = 20;
+const NO_CREDITS_MESSAGE =
+  "No tienes créditos para jugar. Contacta con el administrador.";
+const $ = (id) => document.getElementById(id);
+const state = {
+  map: null,
+  uid: null,
+  email: "",
+  name: "",
+  game: "",
+  team: "",
+  watchId: null,
+  currentLocation: null,
+  mapFollowing: false,
+  mapFollowResumeTimer: null,
+  lastFollowCenter: null,
+  planHoldCounts: {},
+  mapClick: null,
+  placingEnemy: false,
+  placingOrder: false,
+  startConfirmations: {},
+  startCountdownEndsAt: 0,
+  startCountdownInterval: null,
+  startCountdownTimer: null,
+markers: new Map(),
+markerExpiries: new Map(),
+offscreenLayer: null,
+offscreenIndicators: new Map(),
+  deviceHeading: null,
+deviceOrientationHandler: null,
+deviceOrientationStarted: false,
+  
+  gameUnsubs: [],
+  adminUnsubs: [],
+  adminGameUnsubs: [],
+  lobbyUnsubs: [],
+  planningMap: null,
+planUnsub: null,
+captainPlans: {},
+selectedPlanSquad: "alfa",
+planDrafts: {
+  alfa: [],
+  beta: [],
+  charlie: []
+},
+planUndo: {
+  alfa: [],
+  beta: [],
+  charlie: []
+},
+planRedo: {
+  alfa: [],
+  beta: [],
+  charlie: []
+},
+planWriteQueues: {},
+planEditing: false,
+planDirty: false,
+planGameEditing: false,
+planGamePlacingSquad: null,
+planGameToolsVisible: false,
+planGamePendingPointSquad: null,
+planLongPressTimer: null,
+planSuppressNextClick: null,
+  lobby: {},
+  captains: {},
+  squads: {},
+  teamPlayerData: {},
+  adminLobby: {},
+  adminCaptains: {},
+  adminGame: "",
+  adminInLobby: false,
+  adminJoinedTeam: "",
+  started: false,
+  dead: false,
+  gameOver: false,
+  gameStartedAt: 0,
+  gameResultShown: false,
+  captainDeathAlertDismissed: false,
+  lobbySquadsChanged: false,
+  lobbyPlanChanged: false,
+};
+let serverTimeOffset = 0;
+// Las reglas de Firebase comparan con la hora del servidor, no la del móvil.
+const serverNow = () => Date.now() + serverTimeOffset;
+// Nombres visibles. Las claves internas (alfa, beta) no cambian: se usan en
+// la base de datos, las reglas de Firebase y los estilos.
+const SQUAD_NAMES = { alfa: "Alpha", beta: "Bravo", charlie: "Charlie" };
+const squadName = (squad) => SQUAD_NAMES[squad] || squad;
+const SQUAD_COLORS = { alfa: "#4f9d69", beta: "#c7a747", charlie: "#8b6bb1" };
+const SQUAD_DARK_COLORS = { alfa: "#244b32", beta: "#66551f", charlie: "#443258" };
+const ENEMY_ICON = `
+  <svg class="enemy-crosshair" viewBox="0 0 48 48" aria-hidden="true">
+    <circle cx="24" cy="24" r="19" />
+    <path d="M24 2v44 M2 24h44" />
+    <path d="M20 9h8 M20 39h8 M9 20v8 M39 20v8" />
+  </svg>
+`;
+
+function squadBadgeSvg(squad) {
+  const key = ["alfa", "beta", "charlie"].includes(squad)
+    ? squad
+    : "alfa";
+
+  const letter = {
+    alfa: "A",
+    beta: "B",
+    charlie: "C"
+  }[key];
+
+  const color = SQUAD_COLORS[key];
+
+  return `
+    <svg class="squad-badge-icon" viewBox="0 0 32 32"
+         xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path
+        d="M5 2 H27 V21 L16 30 L5 21 Z"
+        fill="${color}"
+        stroke="#fff"
+        stroke-width="2.2"
+        stroke-linejoin="round"
+      />
+      <text x="16" y="14.5"
+        text-anchor="middle"
+        font-size="12"
+        font-weight="900"
+        fill="#fff">${letter}</text>
+      <path
+        d="M9 17 L16 21 L23 17 M9 21 L16 25 L23 21"
+        fill="none"
+        stroke="#fff"
+        stroke-width="1.8"
+        stroke-linejoin="miter"
+      />
+    </svg>
+  `;
+}
+
+function squadFor(uid) { return state.squads?.[uid] || "alfa"; }
+// Jugadores del equipo que están en la partida. No todos tienen escuadrón
+// guardado: quien no lo tenga cuenta como Alfa (ver squadFor).
+function gameMemberUids() { return Object.keys(state.teamPlayerData || {}); }
+function applySquadTheme() {
+  const squad = squadFor(state.uid);
+  const tint = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+  const panel = $("game-panel");
+  if (panel) {
+    panel.style.setProperty("--squad-tint", tint);
+    panel.dataset.squad = squad;
+  }
+  const label = $("game-label");
+  if (label && state.game) label.textContent = `Partida ${state.game} · ${squadName(squad)}`;
+}
+function askDeathConfirmation() {
+  const dialog = $("death-confirm-dialog");
+  if (!dialog?.showModal) return Promise.resolve(window.confirm("¿Confirmas que estas MUERTO en esta partida?"));
+  return new Promise((resolve) => {
+    const finish = (accepted) => {
+      dialog.close();
+      $("death-confirm-accept").removeEventListener("click", accept);
+      $("death-confirm-cancel").removeEventListener("click", cancel);
+      dialog.removeEventListener("cancel", onCancel);
+      resolve(accepted);
+    };
+    const accept = () => finish(true);
+    const cancel = () => finish(false);
+    const onCancel = (event) => { event.preventDefault(); finish(false); };
+    $("death-confirm-accept").addEventListener("click", accept);
+    $("death-confirm-cancel").addEventListener("click", cancel);
+    dialog.addEventListener("cancel", onCancel);
+    dialog.showModal();
+  });
+}
+let toastTimer;
+const esc = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const code = (v) =>
+  v
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, "");
+const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+function askHelpConfirmation() {
+  const dialog = $("help-confirm-dialog");
+
+  if (!dialog?.showModal) {
+    return Promise.resolve(
+      window.confirm(
+        "¿Confirmas que necesitas ayuda? Se enviará una señal SOS."
+      )
+    );
+  }
+
+  return new Promise((resolve) => {
+    const finish = (accepted) => {
+      dialog.close();
+      $("help-confirm-accept").removeEventListener("click", accept);
+      $("help-confirm-cancel").removeEventListener("click", cancel);
+      dialog.removeEventListener("cancel", onCancel);
+      resolve(accepted);
+    };
+
+    const accept = () => finish(true);
+    const cancel = () => finish(false);
+    const onCancel = (event) => {
+      event.preventDefault();
+      finish(false);
+    };
+
+    $("help-confirm-accept").addEventListener("click", accept);
+    $("help-confirm-cancel").addEventListener("click", cancel);
+    dialog.addEventListener("cancel", onCancel);
+
+    dialog.showModal();
+  });
+}
+
+
+function toast(m) {
+  $("toast").textContent = m;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3200);
+}
+function showOnly(id) {
+  $("show-admin-btn").classList.toggle("hidden", id !== "setup-panel");
+  [
+    "setup-panel",
+    "join-panel",
+    "stats-panel",
+    "soloplan-panel",
+    "register-panel",
+    "password-panel",
+    "forgot-panel",
+    "admin-login-panel",
+    "admin-panel",
+    "team-panel",
+    "lobby-panel",
+    "game-panel",
+  ].forEach((x) => $(x).classList.toggle("hidden", x !== id));
+  if (id === "game-panel") setTimeout(() => state.map?.resize(), 100);
+}
+function unsub(list) {
+  list.splice(0).forEach((fn) => fn());
+}
+function clearPlayerSession() {
+  state.creditsUnsub?.();
+  state.creditsUnsub = null;
+  state.uid = null;
+  state.email = "";
+  state.name = "";
+  state.game = "";
+  state.team = "";
+  $("game-code").value = "";
+  $("setup-error").textContent = "";
+  $("stats-list").innerHTML = "";
+  $("player-login-form").classList.remove("hidden");
+  $("player-session").classList.add("hidden");
+  $("player-password").value = "";
+}
+function showPlayerSession(profile) {
+  state.name = profile.nickname;
+  $("logged-player-name").textContent = profile.nickname;
+  state.creditsUnsub?.();
+  state.creditsUnsub = onValue(
+    dbRef(`profiles/${state.uid}/credits`),
+    (s) => {
+      const credits = Number(s.val()) || 0;
+      $("logged-player-name").textContent =
+        `${profile.nickname} (${credits} ${credits === 1 ? "crédito" : "créditos"})`;
+    },
+    () => {},
+  );
+  $("player-login-form").classList.add("hidden");
+  $("player-session").classList.remove("hidden");
+}
+function setConnection() {
+  const ok = navigator.onLine;
+  $("connection-pill").textContent = ok ? "Conectado" : "Sin conexión";
+  $("connection-pill").className = `pill ${ok ? "online" : "offline"}`;
+}
+window.addEventListener("online", setConnection);
+window.addEventListener("offline", setConnection);
+setConnection();
+async function registerPlayer() {
+  const status = $("register-status"),
+    email = $("register-email").value.trim().toLowerCase(),
+    pw = $("register-password").value;
+  status.textContent = "";
+  if (
+    !validEmail(email) ||
+    pw.length < 6 ||
+    pw !== $("register-password-confirm").value
+  ) {
+    status.textContent =
+      "Comprueba correo y contraseña (mínimo 6 caracteres y confirmación idéntica).";
+    return;
+  }
+  $("register-btn").disabled = true;
+  try {
+    let s;
+    try {
+      s = await createPlayerAccount(email, pw);
+    } catch (e) {
+      if (e.code !== "auth/email-already-in-use") throw e;
+      s = await signInPlayer(email, pw);
+    }
+    const profile = await get(dbRef(`profiles/${s.uid}`));
+    if (profile.exists()) {
+      status.textContent =
+        "La cuenta ya tiene perfil. Inicia sesión o consulta al administrador.";
+      return;
+    }
+    const r = dbRef(`registrationRequests/${s.uid}`),
+      old = await get(r);
+    if (!old.exists())
+      await set(r, {
+        email: s.user.email.toLowerCase(),
+        status: "pending",
+        requestedAt: serverTimestamp(),
+      });
+    status.textContent = "Solicitud pendiente de aprobación del administrador.";
+    $("register-password").value = "";
+    $("register-password-confirm").value = "";
+  } catch (e) {
+    status.textContent = `No se pudo completar el registro: ${e.message}`;
+  } finally {
+    await signOutCurrentUser().catch(() => {});
+    $("register-btn").disabled = false;
+  }
+}
+async function playerLogin() {
+  const email = $("player-email").value.trim().toLowerCase(),
+    pw = $("player-password").value,
+    status = $("player-login-status");
+  status.textContent = "";
+  if (!validEmail(email) || !pw) {
+    status.textContent = "Introduce correo y contraseña.";
+    return;
+  }
+  try {
+    const s = await signInPlayer(email, pw),
+      snap = await get(dbRef(`profiles/${s.uid}`));
+    if (
+      !snap.exists() ||
+      snap.val().active !== true ||
+      snap.val().email !== s.user.email?.toLowerCase()
+    )
+      throw Error("Tu cuenta no está aprobada o está desactivada.");
+    state.uid = s.uid;
+    state.email = email;
+    showPlayerSession(snap.val());
+    $("player-password").value = "";
+    toast(`Bienvenido, ${state.name}.`);
+  } catch (e) {
+    await signOutCurrentUser().catch(() => {});
+    clearPlayerSession();
+    status.textContent = e.message;
+  }
+}
+async function restoreSession() {
+  try {
+    const s = await initializeFirebase();
+    if (!s.user || s.user.isAnonymous) return;
+    if (s.uid === ADMIN_UID) {
+      state.uid = s.uid;
+      state.email = s.user.email;
+      $("admin-identity").textContent = s.user.email;
+      showOnly("admin-panel");
+      loadAdmin();
+      return;
+    }
+    const snap = await get(dbRef(`profiles/${s.uid}`));
+    if (
+      !snap.exists() ||
+      snap.val().active !== true ||
+      snap.val().email !== s.user.email?.toLowerCase()
+    ) {
+      await signOutCurrentUser();
+      return;
+    }
+    state.uid = s.uid;
+    state.email = s.user.email;
+    $("player-email").value = state.email;
+    showPlayerSession(snap.val());
+    await restoreCurrentGame();
+  } catch (e) {
+    $("player-login-status").textContent =
+      `No se pudo recuperar la sesión: ${e.message}`;
+  }
+}
+async function logout() {
+  await leaveGame(true);
+  unsub(state.adminUnsubs);
+  unsub(state.adminGameUnsubs);
+  await signOutCurrentUser();
+  clearPlayerSession();
+  state.adminInLobby = false;
+  state.adminJoinedTeam = "";
+  showOnly("setup-panel");
+  toast("Sesión cerrada.");
+}
+async function savePassword() {
+  const a = $("new-password").value,
+    b = $("confirm-password").value;
+  if (a.length < 6 || a !== b) {
+    $("password-status").textContent =
+      "Contraseñas distintas o demasiado cortas.";
+    return;
+  }
+  try {
+    await changePassword(a);
+    $("password-status").textContent = "Contraseña actualizada.";
+    $("new-password").value = "";
+    $("confirm-password").value = "";
+    showOnly("setup-panel");
+  } catch (e) {
+    $("password-status").textContent =
+      e.code === "auth/requires-recent-login"
+        ? "Vuelve a iniciar sesión antes de cambiarla."
+        : e.message;
+  }
+}
+/* ============================================================
+   PARTIDA ÚNICA POR JUGADOR
+============================================================ */
+
+async function getCurrentGame(uid) {
+
+  const snap = await get(
+    dbRef(`playerCurrentGame/${uid}`)
+  );
+
+  return snap.exists() ? snap.val() : null;
+}
+
+async function reserveGame(uid, game) {
+
+  const result = await runTransaction(
+    dbRef(`playerCurrentGame/${uid}`),
+    current => {
+
+      if (current === null || current === game) {
+        return game;
+      }
+
+      return;
+    },
+    {
+      applyLocally: false
+    }
+  );
+
+  if (!result.committed) {
+    throw new Error(
+      "Ya tienes otra partida asignada. Debe cerrarse antes de entrar en una nueva."
+    );
+  }
+}
+
+async function releaseGame(uid, game) {
+
+  const result = await runTransaction(
+    dbRef(`playerCurrentGame/${uid}`),
+    current => {
+
+      if (current === game) {
+        return null;
+      }
+
+      return;
+    },
+    {
+      applyLocally: false
+    }
+  );
+
+  return result.committed;
+}
+
+async function requireCredits() {
+  const credits = (await get(dbRef(`profiles/${state.uid}/credits`))).val();
+  if (!(credits >= 1)) throw Error(NO_CREDITS_MESSAGE);
+}
+
+async function joinGame() {
+  const g = code($("game-code").value);
+  $("setup-error").textContent = "";
+  if (!g) {
+    $("setup-error").textContent = "Introduce el código.";
+    return;
+  }
+  try {
+    const s = await initializeFirebase();
+    if (!state.uid || s.uid !== state.uid)
+      throw Error("Inicia sesión primero.");
+    const p = await get(dbRef(`profiles/${state.uid}`));
+    if (
+      !p.exists() ||
+      p.val().active !== true ||
+      p.val().email !== s.user.email?.toLowerCase()
+    )
+      throw Error("Perfil no autorizado.");
+    const info = await get(dbRef(`games/${g}/info`));
+    if (!info.exists() || !["waiting", "active"].includes(info.val().status))
+      throw Error("Partida inexistente o cerrada.");
+    state.game = g;
+    const me = await get(dbRef(`games/${g}/lobby/${state.uid}`));
+    if (me.exists()) {
+      if (info.val().status === "waiting") {
+        await requireCredits();
+        // Recupera la reserva si había salido de la sala.
+        await reserveGame(state.uid, g);
+      } else {
+        const paid = await get(dbRef(`creditCharges/${g}/${state.uid}`));
+        if (paid.val() !== true) {
+          if ((await getCurrentGame(state.uid)) !== g)
+            throw Error("La partida ya ha comenzado y saliste antes de empezar.");
+          await requireCredits();
+        }
+      }
+      state.team = me.val().team;
+      enterLobby();
+    } else if (info.val().status === "waiting") {
+      await requireCredits();
+      $("team-game-label").textContent = `Partida ${g}`;
+      showOnly("team-panel");
+    } else throw Error("La partida ya ha comenzado y no estás inscrito.");
+  } catch (e) {
+    state.game = "";
+    $("setup-error").textContent = e.message;
+  }
+}
+async function chooseTeam(team) {
+  $("team-error").textContent = "";
+  try {
+    const g = state.game,
+      info = await get(dbRef(`games/${g}/info`));
+    if (info.val()?.status !== "waiting")
+      throw Error("La partida ya no está en espera.");
+    await requireCredits();
+    await reserveGame(state.uid, g);
+    await set(dbRef(`games/${g}/lobby/${state.uid}`), {
+      name: state.name,
+      team,
+      joinedAt: serverTimestamp(),
+    });
+    state.team = team;
+    enterLobby();
+  } catch (e) {
+    $("team-error").textContent = e.message;
+  }
+}
+function sortTeamEntries(group, captainUid, groupBySquad = false) {
+  const originalOrder = new Map(group.map(([uid], index) => [uid, index]));
+  const validSquads = ["alfa", "beta", "charlie"];
+  const captainSquad = validSquads.includes(squadFor(captainUid))
+    ? squadFor(captainUid)
+    : "alfa";
+  const squadOrder = groupBySquad
+    ? [...new Set([captainSquad, ...validSquads])]
+    : [];
+  const squadRank = new Map(squadOrder.map((squad, index) => [squad, index]));
+
+  return [...group].sort(([uidA], [uidB]) => {
+    // El capitán siempre aparece primero, independientemente de su escuadrón.
+    if (uidA === captainUid && uidB !== captainUid) return -1;
+    if (uidB === captainUid && uidA !== captainUid) return 1;
+
+    // Solo el equipo del jugador se agrupa por escuadrón.
+    if (groupBySquad) {
+      const squadA = validSquads.includes(squadFor(uidA)) ? squadFor(uidA) : "alfa";
+      const squadB = validSquads.includes(squadFor(uidB)) ? squadFor(uidB) : "alfa";
+      const rankDifference = (squadRank.get(squadA) ?? 99) - (squadRank.get(squadB) ?? 99);
+      if (rankDifference !== 0) return rankDifference;
+    }
+
+    // Mantener el orden original cuando no hay prioridad adicional.
+    return originalOrder.get(uidA) - originalOrder.get(uidB);
+  });
+}
+
+function renderTeams(target, players, captains, admin = false) {
+  const entries = Object.entries(players || {});
+  $(target).innerHTML = ["red", "blue"]
+    .map((team) => {
+      let group = entries.filter(([, player]) => player?.team === team);
+      const captain = captains?.[team];
+      const isMyTeamInLobby = target === "lobby-teams" && team === state.team;
+
+      // En ambos equipos el capitán va primero. Solo el equipo propio
+      // se ordena además por escuadrón, empezando por el del capitán.
+      group = sortTeamEntries(group, captain, isMyTeamInLobby);
+
+      const members = group.map(([uid, player]) => {
+        const isCaptain = uid === captain;
+        const squad = squadFor(uid);
+        const squadColor = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+        const squadIdentity = isMyTeamInLobby
+          ? `<span class="lobby-squad-icon" title="Escuadrón ${squadName(squad)}">${squadBadgeSvg(squad)}</span>`
+          : "";
+        const nameStyle = isMyTeamInLobby
+          ? ` style="color:${squadColor}"`
+          : "";
+        const captainBadge = isCaptain
+          ? `<span class="captain-badge" title="Capitán" aria-label="Capitán">C</span>`
+          : "";
+        const adminActions = admin
+          ? `<div class="lobby-member-actions"><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar de equipo</button>${isCaptain ? "" : `<button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button>`}</div>`
+          : "";
+
+        return `<div class="lobby-member"><div class="lobby-member-main">${squadIdentity}<strong class="lobby-member-name"${nameStyle}>${esc(player.name)}</strong>${captainBadge}</div>${adminActions}</div>`;
+      }).join("");
+
+      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3>${members || '<p class="muted"></p>'}</section>`;
+    })
+    .join("");
+
+  if (admin) {
+    $(target)
+      .querySelectorAll("[data-switch]")
+      .forEach((button) =>
+        button.addEventListener("click", () =>
+          switchTeam(button.dataset.switch, button.dataset.team),
+        ),
+      );
+    $(target)
+      .querySelectorAll("[data-captain]")
+      .forEach((button) =>
+        button.addEventListener("click", () =>
+          assignCaptain(button.dataset.captain, button.dataset.team),
+        ),
+      );
+  }
+}
+function enterLobby() {
+  unsub(state.lobbyUnsubs);
+  state.started = false;
+  state.lobbySquadsChanged = false;
+  state.lobbyPlanChanged = false;
+  $("lobby-title").textContent = `Partida ${state.game}`;
+  showOnly("lobby-panel");
+  showLobbyScreen("home");
+  if (!state.adminInLobby && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
+  makePlanningMap();
+  const g = state.game;
+  $("lobby-status").textContent = "";
+  state.lobbyUnsubs.push(
+    onValue(dbRef(".info/serverTimeOffset"), (s) => {
+      serverTimeOffset = Number(s.val()) || 0;
+    }),
+  );
+  state.lobbyUnsubs.push(
+    onValue(
+      dbRef(`games/${g}/lobby`),
+      (s) => {
+        state.lobby = s.val() || {};
+        const me = state.lobby[state.uid];
+        if (!me && !state.adminInLobby) {
+          leaveGame();
+          toast("Ya no perteneces a esta partida.");
+          return;
+        }
+if (me && me.team !== state.team) {
+  state.team = me.team;
+  subscribeSquads();
+  subscribeCaptainPlans();
+}
+        renderLobby();
+      },
+      (e) => {
+        $("lobby-status").textContent = e.message;
+      },
+    ),
+  );
+  state.lobbyUnsubs.push(
+    onValue(
+      dbRef(`games/${g}/captains`),
+      (s) => {
+        state.captains = s.val() || {};
+        renderLobby();
+        renderCaptainStartStatus();
+      },
+      (e) => {
+        $("lobby-status").textContent = e.message;
+      },
+    ),
+  );
+  state.lobbyUnsubs.push(
+    onValue(dbRef(`games/${g}/startConfirmations`), (s) => {
+      state.startConfirmations = s.val() || {};
+      renderCaptainStartStatus();
+      maybeStartCaptainCountdown().catch((e) => toast(`No se pudo preparar la cuenta atrás: ${e.message}`));
+    }, (e) => toast(`Error leyendo confirmaciones: ${e.message}`)),
+  );
+  state.lobbyUnsubs.push(
+    onValue(dbRef(`games/${g}/startControl/countdown`), (s) => {
+      const countdown = s.val();
+      if (countdown?.endsAt) beginCaptainCountdown(Number(countdown.endsAt));
+    }, (e) => toast(`Error leyendo cuenta atrás: ${e.message}`)),
+  );
+  state.lobbyUnsubs.push(
+    onValue(
+      dbRef(`games/${g}/info`),
+      (s) => {
+        const status = s.val()?.status;
+        if (status === "active" && !state.started && state.adminInLobby && !state.team) {
+          $("lobby-status").textContent = "La partida ha comenzado. Has accedido como observador.";
+        } else if (status === "active" && !state.started) {
+          state.started = true;
+          startGame().catch((e) => {
+            $("lobby-status").textContent = e.message;
+          });
+        } else if (status === "closed") {
+          leaveGame();
+          toast("Partida cerrada.");
+        }
+      },
+      (e) => {
+        $("lobby-status").textContent = e.message;
+      },
+    ),
+  );
+  subscribeSquads();
+  subscribeCaptainPlans();
+}
+let squadUnsub = null;
+function subscribeSquads() {
+  if (squadUnsub) {
+    squadUnsub();
+    squadUnsub = null;
+  }
+  state.squads = {};
+  if (!state.team) return;
+  const team = state.team;
+  $("lobby-status").textContent = "";
+  squadUnsub = onValue(
+    dbRef(`games/${state.game}/squads/${team}`),
+    (s) => {
+      state.squads = s.val() || {};
+      renderLobby();
+      if (state.captains?.[state.team] === state.uid) {
+        for (const [uid, player] of Object.entries(state.lobby || {})) {
+          if (player?.team === state.team && !state.squads[uid]) {
+            set(dbRef(`games/${state.game}/squads/${state.team}/${uid}`), "alfa").catch((e) => toast(`No se pudo asignar Alpha por defecto: ${e.message}`));
+          }
+        }
+      }
+    },
+    (e) => {
+      // Si el administrador cambia al jugador de equipo, Firebase cancela
+      // la lectura del equipo anterior. No es un error que mostrar.
+      if (state.team !== team || state.lobby?.[state.uid]?.team !== team) return;
+      $("lobby-status").textContent = e.message;
+    },
+  );
+}
+function renderLobby() {
+  renderTeams("lobby-teams", state.lobby, state.captains);
+
+  const mine = sortTeamEntries(
+    Object.entries(state.lobby || {}).filter(([, player]) => player?.team === state.team),
+    state.captains?.[state.team],
+    true,
+  );
+
+  const captain = !!state.team && state.captains?.[state.team] === state.uid;
+  // La organización de escuadrones es una herramienta exclusiva del capitán.
+  $("open-squads-screen-btn")?.classList.toggle("hidden", !captain);
+  const assignments = $("captain-assignments");
+  if (assignments) {
+    assignments.innerHTML = mine
+      .map(([uid, player]) => {
+        const squad = squadFor(uid);
+        const squadColor = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+        return `
+          <label class="squad-player-row">
+            <strong style="color:${squadColor}">${squadBadgeSvg(squad)}${esc(player.name)}</strong>
+            <select data-squad-uid="${esc(uid)}" ${captain ? "" : "disabled"}>
+              ${["alfa", "beta", "charlie"].map((value) =>
+                `<option value="${value}" ${squad === value ? "selected" : ""}>${squadName(value)}</option>`
+              ).join("")}
+            </select>
+          </label>
+        `;
+      })
+      .join("");
+
+    assignments.querySelectorAll("select").forEach((select) => {
+      if (!captain) return;
+      select.addEventListener("change", async () => {
+        try {
+          if (select.value) {
+            await set(
+              dbRef(`games/${state.game}/squads/${state.team}/${select.dataset.squadUid}`),
+              select.value,
+            );
+          } else {
+            await remove(
+              dbRef(`games/${state.game}/squads/${state.team}/${select.dataset.squadUid}`),
+            );
+          }
+          state.lobbySquadsChanged = true;
+          updateLobbyNavigationButtons();
+        } catch (error) {
+          toast(error.message);
+        }
+      });
+    });
+  }
+
+  const squadHelp = $("squad-screen-help");
+  updateLobbyNavigationButtons();
+  // El editor táctico es pesado: no reconstruir sus controles mientras
+  // la pantalla de planificación está cerrada (por ejemplo, al actualizar presencia).
+  if (!$('lobby-plan-screen')?.classList.contains('hidden')) {
+    renderCaptainPlanEditor();
+  }
+}
+
+function updateLobbyNavigationButtons() {
+  // El botón de escuadrones solo pasa a verde cuando al menos un jugador
+  // deja de estar en Alfa. Se calcula desde las asignaciones actuales de Firebase.
+  const teamPlayers = Object.entries(state.lobby || {}).filter(([, player]) => player?.team === state.team);
+  const allPlayersAreAlfa = teamPlayers.every(([uid]) => squadFor(uid) === "alfa");
+  $("open-squads-screen-btn")?.classList.toggle("is-done", !allPlayersAreAlfa);
+  $("open-plan-screen-btn")?.classList.toggle("is-done", !!state.lobbyPlanChanged);
+}
+
+function showLobbyScreen(screen) {
+  const home = $("lobby-home");
+  const squads = $("lobby-squads-screen");
+  const plan = $("lobby-plan-screen");
+  if (!home || !squads || !plan) return;
+  if (!["home", "squads", "plan"].includes(screen)) screen = "home";
+
+  const lobby = $("lobby-panel");
+  // Evitar trabajo de DOM/mapa si ya estamos en la pantalla solicitada.
+  if (lobby?.dataset.activeScreen === screen) return;
+  if (lobby) lobby.dataset.activeScreen = screen;
+
+  home.classList.toggle("hidden", screen !== "home");
+  squads.classList.toggle("hidden", screen !== "squads");
+  plan.classList.toggle("hidden", screen !== "plan");
+
+  if (screen === "plan") {
+    // Pintar los controles al abrir, no en cada actualización de la sala.
+    renderCaptainPlanEditor();
+    requestAnimationFrame(() => {
+      const map = state.planningMap;
+      if (!map || !plan.isConnected || plan.classList.contains("hidden")) return;
+      map.resize();
+      // Solo escribir en el estilo si alguna capa no está ya visible.
+      [
+        "planning-entrances-fill",
+        "planning-entrances-line",
+        "planning-buildings-fill",
+        "planning-buildings-line",
+      ].forEach((layerId) => {
+        if (map.getLayer(layerId) && map.getLayoutProperty(layerId, "visibility") !== "visible") {
+          map.setLayoutProperty(layerId, "visibility", "visible");
+        }
+      });
+    });
+  }
+}
+
+async function startGame() {
+  if (!state.game || !state.uid) return;
+
+  // Sin crédito cobrado no se entra en la partida.
+  if (state.uid !== ADMIN_UID) {
+    const { game, team, uid } = state;
+    await chargeGameCredits(game);
+    const paid = await get(dbRef(`creditCharges/${game}/${uid}`));
+    if (paid.val() !== true) {
+      // Fuera del recuento de vivos, para no bloquear el final de la partida.
+      await remove(dbRef(`games/${game}/teamStatus/${team}/${uid}`)).catch(() => {});
+      state.started = false;
+      await leaveGame();
+      toast(NO_CREDITS_MESSAGE);
+      return;
+    }
+  }
+
+  await Promise.all(
+    Object.values(state.planWriteQueues || {}).map(write => write.catch(() => {}))
+  );
+
+  unsub(state.lobbyUnsubs);
+  if (squadUnsub) {
+    squadUnsub();
+    squadUnsub = null;
+  }
+
+  // Consultar primero el registro existente para no reactivar a un jugador
+  // que ya ha confirmado su muerte y ha recargado la página.
+const [infoSnap, captainsSnap, squadsSnap, plansSnap] =
+  await Promise.all([
+    get(dbRef(`games/${state.game}/info`)),
+    get(dbRef(`games/${state.game}/captains`)),
+    get(dbRef(`games/${state.game}/squads/${state.team}`)),
+    state.team
+      ? get(dbRef(`games/${state.game}/captainPlans/${state.team}`))
+      : Promise.resolve(null),
+  ]);
+
+state.captainPlans = plansSnap
+  ? plansSnap.val() || {}
+  : {};
+for (const squad of PLAN_SQUADS) {
+  const initialPoints = getCaptainPlanPoints(state.captainPlans[squad]);
+  state.planDrafts[squad] = initialPoints;
+  state.planHoldCounts[squad] = getHoldPointIndexes(initialPoints).length;
+}
+  state.captains = captainsSnap.val() || {};
+  state.squads = squadsSnap.val() || {};
+  state.gameStartedAt = Number(infoSnap.val()?.startedAt) || Date.now();
+  state.gameOver = false;
+  state.gameClosing = false;
+  state.gameResultShown = false;
+  const ownRef = dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`);
+  const ownSnap = await get(ownRef);
+  let hasPendingLocalDeath = false;
+  try { hasPendingLocalDeath = !!localStorage.getItem(pendingDeathStorageKey()); } catch {}
+  state.dead = hasPendingLocalDeath || (ownSnap.exists() && ownSnap.val()?.dead === true);
+  state.started = true;
+  if (!state.adminInLobby && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
+  state.planGameEditing = false;
+  state.planGamePlacingSquad = null;
+  state.planGameToolsVisible = false;
+  state.planGamePendingPointSquad = null;
+  await ensureInitialCaptainPlanProgress();
+  if (state.planUnsub) {
+  state.planUnsub();
+  state.planUnsub = null;
+}
+
+destroyPlanningMap();
+updateGameCaptainPlanRoute();
+
+  showOnly("game-panel");
+  ensureSquadAliveBanner();
+  updateSquadAliveBanner();
+  applySquadTheme();
+  $("game-label").textContent = `Partida ${state.game} · ${squadName(squadFor(state.uid))}`;
+  $("player-label").textContent = state.dead ? `${state.name} · MUERTO` : state.name;
+  $("leave-btn").textContent = state.dead ? "Muerto ✓" : "Muerto";
+  $("leave-btn").classList.toggle("death-confirmed", state.dead);
+  $("leave-btn").disabled = state.dead;
+  $("enemy-mark-btn").disabled = state.dead;
+  $("help-mark-btn").disabled = state.dead;
+  updateCaptainOrderControls();
+  renderCaptainPlanGameControls();
+
+  try {
+    subscribeGame();
+    if (state.dead) {
+      if (hasPendingLocalDeath) {
+        applyLocalDeathState();
+        if (navigator.onLine) flushPendingDeath();
+      }
+      $("gps-status").textContent = "Estás muerto";
+      toast("Sigues eliminado en esta partida.");
+      return;
+    }
+
+    $("gps-status").textContent = "Conectando partida…";
+    await publishPresence();
+    $("gps-status").textContent = "Iniciando GPS…";
+    startGps();
+    toast("Has entrado en la partida.");
+  } catch (e) {
+    console.error("Error iniciando partida:", e);
+    $("gps-status").textContent = "Error de conexión";
+    toast(`Error Firebase: ${e.message}`);
+  }
+}
+
+// Descuenta 1 crédito a cada jugador de la partida que acaba de empezar.
+// Lo intenta cada móvil conectado, así también paga quien tenga la app cerrada.
+// Las reglas de Firebase garantizan un único cobro por jugador y partida.
+async function chargeGameCredits(game) {
+  try {
+    const lobby = (await get(dbRef(`games/${game}/lobby`))).val() || {};
+    await Promise.allSettled(
+      Object.keys(lobby).map((uid) =>
+        update(dbRef(), {
+          [`creditCharges/${game}/${uid}`]: true,
+          [`profiles/${uid}/credits`]: increment(-1),
+          [`profiles/${uid}/lastChargedGame`]: game,
+        }),
+      ),
+    );
+  } catch (error) {
+    console.warn("No se pudieron descontar los créditos:", error);
+  }
+}
+
+async function publishPresence() {
+
+  const r = dbRef(
+    `games/${state.game}/teamPlayers/${state.team}/${state.uid}`
+  );
+
+  // 1. Actualizar presencia sin sobrescribir datos persistentes del jugador.
+  // En particular, conservar holdAcknowledgements al reconectar.
+  await update(r, {
+    uid: state.uid,
+    name: state.name,
+    team: state.team,
+    online: true,
+    lastSeen: serverTimestamp()
+  });
+
+  // 2. Configurar desconexión después de crear el registro
+  await onDisconnect(r).update({
+    online: false,
+    lastSeen: serverTimestamp()
+  });
+}
+function subscribeGame() {
+  unsub(state.gameUnsubs);
+
+  const g = state.game;
+  state.teamPlayerData = {};
+  state.gameUnsubs.push(
+    onValue(dbRef(".info/serverTimeOffset"), (s) => {
+      serverTimeOffset = Number(s.val()) || 0;
+    }),
+  );
+
+
+  // Detectar cualquier finalización de partida:
+  // manual por administrador o automática por eliminación.
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/info/status`), async (snap) => {
+      if (snap.val() !== "closed") return;
+
+      // Evitar ejecutar el cierre varias veces.
+      if (state.gameClosing) return;
+      state.gameClosing = true;
+
+      try {
+        const resultSnap = await get(
+          dbRef(`games/${g}/result`)
+        );
+
+        const result = resultSnap.val();
+
+        if (result) {
+          showGameResult(result);
+        }
+
+        await leaveGame();
+
+        if (result) {
+          toast("Partida finalizada. Se ha determinado el equipo ganador.");
+        } else {
+          toast("El administrador ha finalizado la partida.");
+        }
+
+      } catch (e) {
+        console.error("Error procesando el cierre:", e);
+        toast("La partida ha terminado, pero hubo un problema al salir.");
+      }
+    })
+  );
+
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/teamStatus`), (s) => {
+      checkGameWinner(s.val() || {}).catch((e) => console.error("No se pudo comprobar el ganador:", e));
+    }, (e) => toast(`Error leyendo estado de equipos: ${e.message}`)),
+  );
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/result`), (s) => {
+      const result = s.val();
+      if (result) showGameResult(result);
+    }, (e) => toast(`Error leyendo resultado: ${e.message}`)),
+  );
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/captainPlans/${state.team}`), (s) => {
+      const incomingPlans = s.val() || {};
+      for (const squad of PLAN_SQUADS) {
+        const incomingPoints = getCaptainPlanPoints(incomingPlans[squad]);
+        state.planHoldCounts[squad] = getHoldPointIndexes(incomingPoints).length;
+      }
+      state.captainPlans = incomingPlans;
+      if (!state.planGamePendingPointSquad) {
+        for (const squad of PLAN_SQUADS) {
+          state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
+        }
+      } else {
+        for (const squad of PLAN_SQUADS) {
+          if (squad !== state.planGamePendingPointSquad) {
+            state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
+          }
+        }
+      }
+      updateGameCaptainPlanRoute();
+      fitMapToVisibleCaptainPlans(true);
+      renderCaptainPlanGameControls();
+    }, (e) => toast(`Error leyendo los planes tácticos: ${e.message}`)),
+  );
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/squads/${state.team}`), (s) => {
+      state.squads = s.val() || {};
+      updateGameCaptainPlanRoute();
+      renderTeamPlayerMarkers();
+      updateSquadAliveBanner();
+      renderCaptainPlanGameControls();
+    }),
+  );
+  // Los jugadores normales escuchan solo su escuadrón. El capitán escucha
+  // los tres escuadrones de su equipo para poder supervisar todas sus órdenes.
+  const ownSquad = squadFor(state.uid);
+  const isTeamCaptain = state.captains?.[state.team] === state.uid;
+  const squadsToWatch = isTeamCaptain
+    ? ["alfa", "beta", "charlie"]
+    : [ownSquad];
+  for (const orderSquad of squadsToWatch) {
+    const orderId = `captain-order-${state.team}-${orderSquad}`;
+    state.gameUnsubs.push(
+      onValue(dbRef(`games/${g}/captainOrders/${state.team}/${orderSquad}`), (s) => {
+        const order = s.val();
+        if (order && Number.isFinite(order.lat) && Number.isFinite(order.lng)) {
+          addOrUpdateMarker(orderId, {
+            ...order,
+            kind: "order",
+            color: SQUAD_COLORS[orderSquad],
+            squad: orderSquad,
+          });
+        } else {
+          removeMarker(orderId);
+        }
+      }, (e) => toast(`Error leyendo la orden de ${squadName(orderSquad)}: ${e.message}`)),
+    );
+  }
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/teamPlayers/${state.team}`), (s) => {
+state.teamPlayerData = s.val() || {};
+updateGameCaptainPlanRoute();
+renderTeamPlayerMarkers();
+updateSquadAliveBanner();
+updateCaptainDeathAlert();
+refreshHoldAnchorAcknowledgements();
+renderCaptainPlanGameControls();
+    }),
+  );
+  // Las marcas se consultan únicamente en la rama del equipo del jugador.
+  for (const kind of ["help", "enemy"]) {
+    state.gameUnsubs.push(
+      onValue(dbRef(`games/${g}/teamMarks/${state.team}/${kind}`), (s) => {
+        const seen = new Set();
+        for (const [uid, mark] of Object.entries(s.val() || {})) {
+          const key = `${kind}-${uid}`;
+          if (mark?.expiresAt > serverNow()) {
+            seen.add(key);
+            addOrUpdateMarker(key, { ...mark, kind, color: "#ef4444" });
+            state.markerExpiries.set(key, mark.expiresAt);
+            setTimeout(() => {
+              if (state.markerExpiries.get(key) === mark.expiresAt && serverNow() >= mark.expiresAt) {
+                removeMarker(key);
+                state.markerExpiries.delete(key);
+              }
+            }, Math.max(0, mark.expiresAt - serverNow()));
+          }
+        }
+        for (const id of state.markers.keys())
+          if (id.startsWith(`${kind}-`) && !seen.has(id)) {
+          removeMarker(id);
+          state.markerExpiries.delete(id);
+        }
+      }, (e) => toast(`Error leyendo marcas ${kind}: ${e.message}`)),
+    );
+  }
+}
+function renderCaptainStartStatus() {
+  const status = $("captain-start-status");
+  const button = $("captain-confirm-start-btn");
+  if (!status || !button) return;
+  const red = state.startConfirmations?.red?.confirmed === true;
+  const blue = state.startConfirmations?.blue?.confirmed === true;
+status.innerHTML = `
+  <div class="${red ? "confirmed" : "pending"}">
+    Navy SEALs ${red ? "✓" : "pendiente confirmar"}
+  </div>
+  <div class="${blue ? "confirmed" : "pending"}">
+    Army Rangers ${blue ? "✓" : "pendiente confirmar"}
+  </div>
+`;
+  const isCaptain = state.captains?.[state.team] === state.uid;
+  const confirmed = state.startConfirmations?.[state.team]?.confirmed === true;
+  button.classList.toggle("hidden", !isCaptain);
+  button.classList.toggle("is-confirmed", confirmed && isCaptain);
+  button.disabled = !isCaptain || confirmed;
+  button.textContent = confirmed ? "Confirmación enviada" : "Confirmar preparación";
+}
+
+async function confirmCaptainStart() {
+  const team = state.team;
+  const g = state.game;
+  if (!g || !team || state.captains?.[team] !== state.uid) {
+    toast("Solo el capitán asignado puede confirmar el inicio.");
+    return;
+  }
+  if (state.startConfirmations?.[team]?.confirmed === true) return;
+  const button = $("captain-confirm-start-btn");
+  if (button) button.disabled = true;
+  try {
+    const [lobbySnap, squadSnap] = await Promise.all([
+      get(dbRef(`games/${g}/lobby`)),
+      get(dbRef(`games/${g}/squads/${team}`)),
+    ]);
+    const lobby = lobbySnap.val() || {};
+    const squads = squadSnap.val() || {};
+    const startedAt = Date.now();
+    const statusWrites = [];
+    for (const [uid, player] of Object.entries(lobby)) {
+      if (player?.team !== team) continue;
+      statusWrites.push(set(dbRef(`games/${g}/teamStatus/${team}/${uid}`), {
+        uid,
+        name: player.name || "Jugador",
+        team,
+        squad: squads[uid] || "alfa",
+        alive: true,
+        startedAt,
+      }));
+    }
+    await Promise.all(statusWrites);
+    await set(dbRef(`games/${g}/startConfirmations/${team}`), {
+      confirmed: true,
+      uid: state.uid,
+      confirmedAt: Date.now(),
+    });
+    toast(`El equipo ${team === "red" ? "Red" : "Blue"} ha confirmado el inicio.`);
+  } catch (e) {
+    if (button) button.disabled = false;
+    toast(`No se pudo confirmar: ${e.message}`);
+  }
+}
+
+async function maybeStartCaptainCountdown(attempt = 1) {
+  if (state.startConfirmations?.red?.confirmed !== true ||
+      state.startConfirmations?.blue?.confirmed !== true ||
+      !state.game) return;
+  const countdownRef = dbRef(`games/${state.game}/startControl/countdown`);
+  const game = state.game;
+  let result;
+  try {
+    result = await runTransaction(countdownRef, (current) => {
+      if (current) return;
+      const now = serverNow();
+      return { endsAt: now + 5000, createdAt: now };
+    }, { applyLocally: false });
+  } catch (e) {
+    if (attempt >= 5) throw e;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (state.game !== game || state.started) return;
+    return maybeStartCaptainCountdown(attempt + 1);
+  }
+  if (result.snapshot?.exists()) {
+    const endsAt = Number(result.snapshot.val()?.endsAt);
+    if (endsAt) beginCaptainCountdown(endsAt);
+  }
+}
+
+function beginCaptainCountdown(endsAt) {
+  if (!Number.isFinite(endsAt) || state.started || state.gameOver) return;
+  if (state.startCountdownEndsAt === endsAt && state.startCountdownTimer) return;
+  if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
+  if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
+  state.startCountdownEndsAt = endsAt;
+  const status = $("captain-start-status");
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil((endsAt - serverNow()) / 1000));
+    if (status) status.textContent = seconds > 0
+      ? `¡Confirmados los dos equipos! La partida comienza en ${seconds}…`
+      : "Iniciando partida…";
+    if (seconds <= 0 && state.startCountdownInterval) {
+      clearInterval(state.startCountdownInterval);
+      state.startCountdownInterval = null;
+    }
+  };
+  tick();
+  state.startCountdownInterval = setInterval(tick, 200);
+  const game = state.game;
+  const activate = async (attempt) => {
+    state.startCountdownTimer = null;
+    if (state.started || state.game !== game) return;
+    try {
+      await update(dbRef(`games/${game}/info`), {
+        status: "active",
+        startedAt: endsAt,
+      });
+    } catch (e) {
+      // Reintentar: un pequeño desfase o un corte de red no debe bloquear la partida.
+      if (attempt < 10 && state.game === game && !state.started) {
+        state.startCountdownTimer = setTimeout(() => activate(attempt + 1), 1000);
+      } else {
+        toast(`No se pudo iniciar la partida: ${e.message}`);
+      }
+    }
+  };
+  state.startCountdownTimer = setTimeout(
+    () => activate(1),
+    Math.max(0, endsAt - serverNow()) + 300,
+  );
+}
+
+
+function updateCaptainOrderControls() {
+  const controls = $("captain-order-controls");
+  if (!controls) return;
+
+  const isCaptain = state.captains?.[state.team] === state.uid;
+  controls.classList.toggle("hidden", !isCaptain);
+
+  for (const squad of ["alfa", "beta", "charlie"]) {
+    const button = $(`captain-order-${squad}-btn`);
+
+    if (button) {
+      const label = squadName(squad);
+
+      button.innerHTML = `
+        ${squadBadgeSvg(squad)}
+        <span>${label}</span>
+      `;
+
+      button.disabled = !isCaptain || state.dead || state.gameOver;
+    }
+  }
+}
+
+
+function armCaptainOrder(squad) {
+  if (!state.started || state.dead || state.gameOver ||
+      state.captains?.[state.team] !== state.uid) return;
+
+  if (!["alfa", "beta", "charlie"].includes(squad)) return;
+
+  state.orderSquad = squad;
+  state.placingEnemy = false;
+  state.placingOrder = true;
+
+  selectUniqueButton(`captain-order-${squad}-btn`);
+  updateCaptainOrderControls();
+
+  toast(`Orden para ${squadName(squad).toUpperCase()}: selecciona una ubicación en el mapa.`);
+}
+
+async function placeCaptainOrder(squad, coordinates) {
+  if (!state.game || !state.started || state.dead ||
+      state.captains?.[state.team] !== state.uid) return;
+  if (!["alfa", "beta", "charlie"].includes(squad) || !coordinates) return;
+  const [lng, lat] = coordinates;
+  try {
+    await set(dbRef(`games/${state.game}/captainOrders/${state.team}/${squad}`), {
+      lat,
+      lng,
+      team: state.team,
+      squad,
+      createdBy: state.uid,
+      createdAt: Date.now(),
+    });
+    toast(`Nueva orden enviada a ${squadName(squad).toUpperCase()}.`);
+  } catch (e) {
+    toast(`No se pudo guardar la orden: ${e.message}`);
+  }
+}
+
+function startGps() {
+  if (!navigator.geolocation) {
+    $("gps-status").textContent = "No disponible";
+    return;
+  }
+  $("gps-status").textContent = "Solicitando permiso…";
+  state.watchId = navigator.geolocation.watchPosition(
+    async (pos) => {
+      if (!state.game || !state.started) return;
+      const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+      const fixTime = Number(pos.timestamp) || Date.now();
+      state.currentLocation = { lat, lng, accuracy, timestamp: fixTime };
+      try {
+        localStorage.setItem(lastGpsStorageKey(), JSON.stringify({ lat, lng, accuracy, timestamp: fixTime }));
+      } catch {}
+      $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
+      $("last-position").textContent = new Date().toLocaleTimeString();
+      const mySquad = squadFor(state.uid);
+      applySquadTheme();
+      addOrUpdateMarker(`player-${state.uid}`, {
+        lat,
+        lng,
+        team: state.team,
+        squad: mySquad,
+        color: SQUAD_DARK_COLORS[mySquad] || SQUAD_DARK_COLORS.alfa,
+        kind: "player",
+        name: state.name,
+      });
+      try {
+        await update(dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}`), {
+          lat,
+          lng,
+          accuracy,
+          online: true,
+          lastSeen: serverTimestamp(),
+        });
+      } catch {
+        $("gps-status").textContent = "Sin conexión";
+      }
+    },
+    (err) => {
+      $("gps-status").textContent =
+        err.code === 1 ? "Permiso denegado" : "GPS no disponible";
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+  );
+}
+async function placeTeamMark(kind, coordinates) {
+  if (!["help", "enemy"].includes(kind)) return;
+
+  if (!state.game || !state.started || !state.uid || !state.team) return;
+
+  if (!coordinates) {
+    toast(
+      kind === "help"
+        ? "Esperando una ubicación GPS válida."
+        : "Selecciona un punto del mapa."
+    );
+    return;
+  }
+
+  const [lng, lat] = coordinates;
+
+  const markRef = dbRef(
+    `games/${state.game}/teamMarks/${state.team}/${kind}/${state.uid}`
+  );
+
+  try {
+    // Obtener el desfase horario mediante el listener especial de Firebase.
+    const serverOffset = await new Promise((resolve, reject) => {
+      onValue(
+        dbRef(".info/serverTimeOffset"),
+        (snapshot) => resolve(Number(snapshot.val()) || 0),
+        (error) => reject(error),
+        { onlyOnce: true }
+      );
+    });
+
+    const result = await runTransaction(
+      markRef,
+      (current) => {
+        const now = Date.now() + serverOffset;
+
+        // Cada jugador solo puede tener una marca activa de cada tipo.
+        if (current && Number(current.expiresAt) > now) {
+          return;
+        }
+
+        return {
+          lat,
+          lng,
+          createdAt: now,
+          expiresAt: now + 90000,
+          createdBy: state.uid,
+          team: state.team,
+        };
+      },
+      {
+        applyLocally: false,
+      }
+    );
+
+    if (!result.committed) {
+      toast(
+        `Ya tienes una marca ${kind === "help" ? "Ayuda" : "Enemigo"} activa. Espera a que caduque.`
+      );
+      return;
+    }
+
+    toast(
+      `${kind === "help" ? "Ayuda" : "Enemigo"} colocada durante 90 segundos.`
+    );
+
+  } catch (e) {
+    console.error("Error colocando marca:", e);
+    toast(`No se pudo colocar la marca: ${e.message}`);
+  }
+}
+async function markHelp() {
+  if (!state.currentLocation) {
+    toast("Todavía no tenemos tu GPS. Espera a que se localice tu posición.");
+    return;
+  }
+
+  if (!state.game || !state.started || state.dead) return;
+
+  const confirmed = await askHelpConfirmation();
+
+  if (!confirmed) {
+    toast("Solicitud de ayuda cancelada.");
+    return;
+  }
+
+  state.placingEnemy = false;
+  state.placingOrder = false;
+
+  selectUniqueButton("help-mark-btn");
+
+  await placeTeamMark("help", [
+    state.currentLocation.lng,
+    state.currentLocation.lat
+  ]);
+}
+
+
+function normalizeHeading(angle) {
+  return ((angle % 360) + 360) % 360;
+}
+
+function updateOwnHeadingMarker() {
+  const marker = state.uid
+    ? state.markers.get(`player-${state.uid}`)
+    : null;
+
+  const element = marker?.getElement();
+  const cone = element?.querySelector(".own-player-cone");
+
+  if (!cone) return;
+
+  if (!Number.isFinite(state.deviceHeading)) {
+    cone.style.display = "none";
+    return;
+  }
+
+  // Compensar la rotación del mapa.
+  const mapBearing = state.map?.getBearing() || 0;
+  const relativeHeading = normalizeHeading(
+    state.deviceHeading - mapBearing
+  );
+
+  cone.style.setProperty(
+    "--player-heading",
+    `${relativeHeading}deg`
+  );
+
+  cone.style.display = "block";
+}
+
+function handleDeviceOrientation(event) {
+  let heading = null;
+
+  // Safari de iPhone: brújula magnética.
+  if (
+    Number.isFinite(event.webkitCompassHeading) &&
+    event.webkitCompassHeading >= 0
+  ) {
+    heading = event.webkitCompassHeading;
+  }
+
+  // Android y navegadores compatibles: orientación absoluta.
+  else if (
+    event.type === "deviceorientationabsolute" ||
+    event.absolute === true
+  ) {
+    if (Number.isFinite(event.alpha)) {
+      heading = 360 - event.alpha;
+    }
+  }
+
+  // No utilizar orientación relativa: no indica el norte real.
+  if (heading === null) return;
+
+  heading = normalizeHeading(heading);
+
+  // Suavizar los movimientos de la brújula.
+  if (Number.isFinite(state.deviceHeading)) {
+    const difference =
+      ((heading - state.deviceHeading + 540) % 360) - 180;
+
+    heading = normalizeHeading(
+      state.deviceHeading + difference * 0.20
+    );
+  }
+
+  state.deviceHeading = heading;
+  updateOwnHeadingMarker();
+}
+
+async function startDeviceOrientation() {
+  if (state.deviceOrientationStarted) return;
+
+  if (!window.DeviceOrientationEvent) {
+    toast("Este dispositivo no dispone de orientación compatible.");
+    return;
+  }
+
+  try {
+    // iPhone: solicitar autorización mediante el toque del jugador.
+    if (
+      typeof DeviceOrientationEvent.requestPermission === "function"
+    ) {
+      const permission =
+        await DeviceOrientationEvent.requestPermission(true);
+
+      if (permission !== "granted") {
+        toast("No se ha autorizado el acceso a la brújula.");
+        return;
+      }
+    }
+
+    state.deviceOrientationHandler = handleDeviceOrientation;
+
+    window.addEventListener(
+      "deviceorientation",
+      state.deviceOrientationHandler,
+      true
+    );
+
+    window.addEventListener(
+      "deviceorientationabsolute",
+      state.deviceOrientationHandler,
+      true
+    );
+
+    state.deviceOrientationStarted = true;
+
+    toast("Orientación del teléfono activada.");
+
+  } catch (error) {
+    console.error("Error activando la brújula:", error);
+    toast("No se pudo activar la orientación del teléfono.");
+  }
+}
+
+function stopDeviceOrientation() {
+  if (state.deviceOrientationHandler) {
+    window.removeEventListener(
+      "deviceorientation",
+      state.deviceOrientationHandler,
+      true
+    );
+
+    window.removeEventListener(
+      "deviceorientationabsolute",
+      state.deviceOrientationHandler,
+      true
+    );
+  }
+
+  state.deviceOrientationHandler = null;
+  state.deviceOrientationStarted = false;
+  state.deviceHeading = null;
+
+  updateOwnHeadingMarker();
+}
+
+
+function armEnemyMark() {
+  if (!state.game || !state.started) return;
+
+  state.placingOrder = false;
+  state.placingEnemy = true;
+
+  selectUniqueButton("enemy-mark-btn");
+
+  toast("Modo Enemigo activado: selecciona el punto en el mapa.");
+}
+
+
+const PLAN_SQUADS = ["alfa", "beta", "charlie"];
+
+function getCaptainPlanPoints(plan) {
+  const raw = Array.isArray(plan?.points)
+    ? plan.points
+    : plan?.points && typeof plan.points === "object"
+      ? Object.entries(plan.points)
+          .sort((a, b) => Number(a[0]) - Number(b[0]))
+          .map(([, point]) => point)
+      : [];
+
+  return raw
+    .filter(point =>
+      point &&
+      point.lat != null &&
+      point.lng != null &&
+      Number.isFinite(Number(point.lat)) &&
+      Number.isFinite(Number(point.lng))
+    )
+    .slice(0, 30)
+    .map(point => {
+      const clean = {
+        lat: Number(point.lat),
+        lng: Number(point.lng)
+      };
+
+      if (["hold", "stealth", "stairs"].includes(point.action)) {
+        clean.action = point.action;
+      }
+
+      return clean;
+    });
+}
+
+function cloneCaptainPlanPoints(points) {
+  return (points || []).map(point => ({ ...point }));
+}
+
+function buildCaptainPlanFeatures(plans, squads, draftOverride = null, gameMode = false) {
+  const features = [];
+
+  for (const squad of squads) {
+    const plan = plans?.[squad] || {};
+    const points = cloneCaptainPlanPoints(
+      draftOverride?.squad === squad
+        ? draftOverride.points
+        : getCaptainPlanPoints(plan)
+    );
+    const holdPointIndexes = [];
+    let holdNumber = 0;
+    points.forEach((point, index) => {
+      if (point.action === "hold") {
+        holdNumber++;
+        holdPointIndexes.push(index);
+        point.holdNumber = holdNumber;
+      }
+    });
+
+    const activeHoldNumber = Math.max(1, Number(plan.activeHoldNumber) || 1);
+    const activeHoldPointIndex = holdPointIndexes.length
+      ? holdPointIndexes[Math.min(activeHoldNumber, holdPointIndexes.length) - 1]
+      : -1;
+
+    if (points.length >= 2) {
+let runCoordinates = [];
+let runStealth = false;
+let runPending = false;
+let runPast = false;
+      const previousHoldPointIndex = activeHoldNumber > 1
+        ? (holdPointIndexes[activeHoldNumber - 2] ?? -1)
+        : -1;
+
+const flushRun = () => {
+  if (runCoordinates.length < 2) return;
+
+  features.push({
+    type: "Feature",
+    properties: {
+      squad,
+      stealth: runStealth,
+      pending: runPending,
+      past: runPast
+    },
+    geometry: {
+      type: "LineString",
+      coordinates: runCoordinates
+    }
+  });
+};
+
+      for (let index = 0; index < points.length - 1; index++) {
+        const point = points[index];
+        const nextStealth = point.action ? point.action === "stealth" : runStealth;
+        // Solo el tramo entre la posición de mantener anterior y la actual
+        // permanece destacado. Tanto los tramos ya recorridos como los futuros
+        // quedan atenuados para que el jugador identifique el tramo vigente.
+        const isCurrentSegment = activeHoldPointIndex >= 0 &&
+          index >= previousHoldPointIndex && index < activeHoldPointIndex;
+        const nextPending = gameMode && !isCurrentSegment;
+const nextPast = gameMode && index < previousHoldPointIndex;
+
+      if (
+  runCoordinates.length &&
+  (
+    nextStealth !== runStealth ||
+    nextPending !== runPending ||
+    nextPast !== runPast
+  )
+) {
+          flushRun();
+          runCoordinates = [];
+        }
+        runStealth = nextStealth;
+        runPending = nextPending;
+        runPast = nextPast;
+
+        if (!runCoordinates.length) runCoordinates.push([point.lng, point.lat]);
+        const nextPoint = points[index + 1];
+        runCoordinates.push([nextPoint.lng, nextPoint.lat]);
+      }
+      flushRun();
+    }
+
+    const previousHoldPointIndex = activeHoldNumber > 1
+      ? (holdPointIndexes[activeHoldNumber - 2] ?? -1)
+      : -1;
+    points.forEach((point, pointIndex) => {
+      if (!TACTICAL_ACTIONS[point.action]) return;
+      const isHold = point.action === "hold";
+      const isOnCurrentSegment = activeHoldPointIndex >= 0 &&
+        pointIndex >= previousHoldPointIndex && pointIndex <= activeHoldPointIndex;
+      // Las posiciones numeradas permanecen visibles para orientar al batallón,
+      // pero solo la activa destaca. Los iconos auxiliares solo aparecen
+      // cuando pertenecen al tramo que se está recorriendo.
+      if (gameMode && !isHold && !isOnCurrentSegment) return;
+      const pendingIcon = gameMode && isHold && pointIndex !== activeHoldPointIndex;
+      // Cada marcador es una única imagen opaca: círculo + símbolo.
+      // Así el icono más reciente tapa por completo los símbolos anteriores.
+      const actionIcon = point.action === "hold"
+        ? `captain-plan-${squad}-hold-${point.holdNumber || 1}`
+        : `captain-plan-${squad}-${point.action}`;
+      features.push({
+        type: "Feature",
+        properties: {
+          squad,
+          kind: "action",
+          action: point.action,
+          actionIcon,
+          pending: pendingIcon,
+          holdNumber: point.action === "hold" ? point.holdNumber : null,
+          holdAcknowledged: point.action === "hold"
+            ? (!gameMode || isHoldPointAcknowledged(squad, point.holdNumber, point))
+            : true,
+          // Los puntos añadidos más tarde deben dibujarse por encima de los anteriores.
+          sequence: pointIndex
+        },
+        geometry: { type: "Point", coordinates: [point.lng, point.lat] }
+      });
+    });
+  }
+
+  return { type: "FeatureCollection", features };
+}
+
+const TACTICAL_ACTIONS = {
+  hold: {
+    label: "Aguantar posición",
+    icon: "captain-plan-hold"
+  },
+  stealth: {
+    label: "Avanzar con sigilo",
+    icon: "captain-plan-stealth"
+  },
+  stairs: {
+    label: "Escaleras",
+    icon: "captain-plan-stairs"
+  }
+};
+
+function registerCaptainPlanIcons(map) {
+  const drawGlyph = (ctx, action, number, color) => {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = action === "stairs" ? 6 : 5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (action === "hold") {
+      ctx.beginPath();
+      ctx.moveTo(13, 7); ctx.lineTo(51, 7); ctx.lineTo(48, 32);
+      ctx.quadraticCurveTo(45, 48, 32, 57);
+      ctx.quadraticCurveTo(19, 48, 16, 32);
+      ctx.closePath(); ctx.stroke();
+      ctx.font = number >= 10 ? "bold 25px Arial" : "bold 30px Arial";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(String(number), 32, 30);
+      return;
+    }
+    if (action === "stealth") {
+      ctx.beginPath();
+      ctx.moveTo(5, 32); ctx.quadraticCurveTo(32, 7, 59, 32);
+      ctx.quadraticCurveTo(32, 57, 5, 32); ctx.stroke();
+      ctx.beginPath(); ctx.arc(32, 32, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(10, 54); ctx.lineTo(54, 10); ctx.stroke();
+      return;
+    }
+    if (action === "stairs") {
+      ctx.beginPath();
+      ctx.moveTo(8, 55); ctx.lineTo(8, 43); ctx.lineTo(22, 43);
+      ctx.lineTo(22, 31); ctx.lineTo(36, 31); ctx.lineTo(36, 19);
+      ctx.lineTo(56, 19); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(8, 55); ctx.lineTo(56, 55); ctx.stroke();
+    }
+  };
+
+  // Círculo e icono se registran como una sola imagen opaca.
+  for (const squad of PLAN_SQUADS) {
+    const color = SQUAD_COLORS[squad] || SQUAD_COLORS.alfa;
+    const actions = [
+      ...Array.from({ length: 30 }, (_, index) => ({
+        action: "hold", number: index + 1,
+        name: `captain-plan-${squad}-hold-${index + 1}`
+      })),
+      { action: "stealth", name: `captain-plan-${squad}-stealth` },
+      { action: "stairs", name: `captain-plan-${squad}-stairs` }
+    ];
+    for (const item of actions) {
+      if (map.hasImage(item.name)) continue;
+      const canvas = document.createElement("canvas");
+      canvas.width = 64; canvas.height = 64;
+      const ctx = canvas.getContext("2d");
+      ctx.beginPath(); ctx.arc(32, 32, 29, 0, Math.PI * 2);
+      ctx.fillStyle = "#17231b"; ctx.fill();
+      ctx.strokeStyle = color; ctx.lineWidth = 4.5; ctx.stroke();
+      // Mantener todo el glifo dentro del disco negro, dejando margen
+      // interior para que no toque ni sobresalga del borde circular.
+      ctx.save();
+      ctx.translate(32, 32);
+      ctx.scale(0.76, 0.76);
+      ctx.translate(-32, -32);
+      drawGlyph(ctx, item.action, item.number, color);
+      ctx.restore();
+      map.addImage(item.name, ctx.getImageData(0, 0, 64, 64), {
+        pixelRatio: 2, sdf: false
+      });
+    }
+  }
+}
+function addCaptainPlanLayers(map, prefix) {
+  const sourceId = `${prefix}-source`;
+  if (map.getSource(sourceId)) return;
+
+  registerCaptainPlanIcons(map);
+
+  const squadColor = [
+    "match",
+    ["get", "squad"],
+    "alfa", SQUAD_COLORS.alfa,
+    "beta", SQUAD_COLORS.beta,
+    "charlie", SQUAD_COLORS.charlie,
+    "#ffffff"
+  ];
+
+  map.addSource(sourceId, {
+    type: "geojson",
+    data: {
+      type: "FeatureCollection",
+      features: []
+    }
+  });
+
+  // Tramos normales de la ruta.
+  map.addLayer({
+    id: `${prefix}-lines-solid`,
+    type: "line",
+    source: sourceId,
+    filter: [
+      "all",
+      ["==", ["geometry-type"], "LineString"],
+      ["!=", ["get", "stealth"], true]
+    ],
+    layout: {
+      "line-cap": "round",
+      "line-join": "round"
+    },
+    paint: {
+      "line-color": squadColor,
+      "line-width": 4,
+ "line-opacity": [
+  "case",
+  ["==", ["get", "past"], true], 0,
+  ["==", ["get", "pending"], true], 0.14,
+  0.78
+],
+    }
+  });
+
+  // Desde una instrucción de sigilo hasta la siguiente instrucción,
+  // la ruta se representa con una línea discontinua.
+  map.addLayer({
+    id: `${prefix}-lines-stealth`,
+    type: "line",
+    source: sourceId,
+    filter: [
+      "all",
+      ["==", ["geometry-type"], "LineString"],
+      ["==", ["get", "stealth"], true]
+    ],
+    layout: {
+      "line-cap": "round",
+      "line-join": "round"
+    },
+    paint: {
+      "line-color": squadColor,
+      "line-width": 4,
+"line-opacity": [
+  "case",
+  ["==", ["get", "past"], true], 0,
+  ["==", ["get", "pending"], true], 0.14,
+  0.78
+],
+      "line-dasharray": [2, 2]
+    }
+  });
+
+  // Símbolo de la instrucción dentro del círculo.
+  map.addLayer({
+    id: `${prefix}-action-icons`,
+    type: "symbol",
+    source: sourceId,
+    filter: [
+      "all",
+      ["==", ["geometry-type"], "Point"],
+      ["==", ["get", "kind"], "action"]
+    ],
+    layout: {
+      "icon-image": ["get", "actionIcon"],
+      "icon-size": 0.72,
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "symbol-z-order": "source",
+      "symbol-sort-key": ["get", "sequence"]
+    },
+    paint: {
+      "icon-opacity": prefix === "game-plan"
+        ? getGamePlanIconOpacityExpression()
+        : ["case", ["==", ["get", "pending"], true], 0.2, 1]
+    }
+  });
+}
+
+// Orden visual común: perímetro, edificios, entradas y, por encima, rutas tácticas.
+function applyFieldLayerOrder(map, ids) {
+  for (const id of ids) {
+    if (map.getLayer(id)) map.moveLayer(id);
+  }
+}
+
+function updatePlanningMapRoutes() {
+  const source = state.planningMap?.getSource("lobby-plan-source");
+  if (!source) return;
+
+  source.setData(
+    buildCaptainPlanFeatures(
+      state.captainPlans,
+      PLAN_SQUADS,
+      state.planEditing
+        ? {
+            squad: state.selectedPlanSquad,
+            points: state.planDrafts[state.selectedPlanSquad]
+          }
+        : null
+    )
+  );
+}
+
+function updateGameCaptainPlanRoute() {
+  const source = state.map?.getSource("game-plan-source");
+  if (!source || !state.team || !state.uid) return;
+
+  const isCaptain = state.captains?.[state.team] === state.uid;
+  const ownSquad = squadFor(state.uid);
+const populatedSquads = PLAN_SQUADS.filter(squad =>
+  gameMemberUids().some(uid => squadFor(uid) === squad)
+);
+
+const visibleSquads = isCaptain
+  ? populatedSquads
+  : populatedSquads.includes(ownSquad)
+    ? [ownSquad]
+    : [];
+
+  source.setData(buildCaptainPlanFeatures(
+    state.captainPlans,
+    visibleSquads,
+    state.planGameEditing
+      ? { squad: state.selectedPlanSquad, points: state.planDrafts[state.selectedPlanSquad] }
+      : null,
+    state.started
+  ));
+  syncCaptainPlanHoldAnchors(visibleSquads);
+  renderCaptainPlanGameControls();
+}
+
+function destroyPlanningMap() {
+  if (state.planningMap) {
+    state.planningMap.remove();
+    state.planningMap = null;
+  }
+
+  state.planEditing = false;
+  state.planDirty = false;
+}
+
+function makePlanningMap() {
+  if (!state.team) return;
+
+  if (state.planningMap) {
+    setTimeout(() => state.planningMap?.resize(), 120);
+    return;
+  }
+
+  const map = new maplibregl.Map({
+    container: "planning-map",
+    center: FIELD.center,
+    zoom: 16,
+    minZoom: 10,
+    maxZoom: 19,
+    attributionControl: { compact: false },
+    style: {
+      version: 8,
+      sources: {
+        osm: {
+          type: "raster",
+          tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+          tileSize: 256,
+          attribution: "© OpenStreetMap"
+        }
+      },
+      layers: [
+        { id: "osm", type: "raster", source: "osm" }
+      ]
+    }
+  });
+
+  state.planningMap = map;
+
+  map.on("load", () => {
+    map.addSource("planning-field-outline", {
+      type: "geojson",
+      data: {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [[...FIELD.polygon, FIELD.polygon[0]]]
+        }
+      }
+    });
+
+    map.addLayer({
+      id: "planning-field-fill",
+      type: "fill",
+      source: "planning-field-outline",
+      paint: {
+        "fill-color": "#e6b84a",
+        "fill-opacity": 0.12
+      }
+    });
+
+    map.addLayer({
+      id: "planning-field-line",
+      type: "line",
+      source: "planning-field-outline",
+      paint: {
+        "line-color": "#e6b84a",
+        "line-width": 3,
+        "line-dasharray": [2, 1]
+      }
+    });
+
+    map.addSource("planning-entrances", {
+      type: "geojson",
+      data: "./Fields/Entradas.geojson"
+    });
+
+    map.addLayer({
+      id: "planning-entrances-fill",
+      type: "fill",
+      source: "planning-entrances",
+      layout: { "visibility": "visible" },
+      paint: {
+        "fill-color": "#32c878",
+        "fill-opacity": 0.65
+      }
+    });
+
+    map.addLayer({
+      id: "planning-entrances-line",
+      type: "line",
+      source: "planning-entrances",
+      layout: { "visibility": "visible" },
+      paint: {
+        "line-color": "#b9ffd3",
+        "line-width": 2
+      }
+    });
+
+    map.addSource("planning-buildings", {
+      type: "geojson",
+      data: "./Fields/Construccion.geojson"
+    });
+
+    map.addLayer({
+      id: "planning-buildings-fill",
+      type: "fill",
+      source: "planning-buildings",
+      layout: { "visibility": "visible" },
+      paint: {
+        "fill-color": "#b9a58a",
+        "fill-opacity": 0.45
+      }
+    });
+
+    map.addLayer({
+      id: "planning-buildings-line",
+      type: "line",
+      source: "planning-buildings",
+      layout: { "visibility": "visible" },
+      paint: {
+        "line-color": "#f0d6a5",
+        "line-width": 2
+      }
+    });
+
+    addCaptainPlanLayers(map, "lobby-plan");
+    applyFieldLayerOrder(map, [
+      "planning-field-fill",
+      "planning-field-line",
+      "planning-buildings-fill",
+      "planning-buildings-line",
+      "planning-entrances-fill",
+      "planning-entrances-line",
+      "lobby-plan-lines-solid",
+      "lobby-plan-lines-stealth",
+      "lobby-plan-action-circles",
+      "lobby-plan-action-icons"
+    ]);
+    updatePlanningMapRoutes();
+    setTimeout(() => map.resize(), 100);
+  });
+
+map.on("click", event => {
+  if (state.captains?.[state.team] !== state.uid) return;
+
+  if (!state.planEditing) {
+    state.selectedPlanSquad = "alfa";
+    state.planDrafts.alfa = getCaptainPlanPoints(state.captainPlans.alfa);
+    state.planEditing = true;
+    state.planningMap.getCanvas().style.cursor = "crosshair";
+    renderCaptainPlanEditor();
+  }
+
+  addCaptainPlanPoint(event.lngLat);
+});
+
+  setTimeout(() => state.planningMap?.resize(), 150);
+}
+
+function subscribeCaptainPlans() {
+  if (state.planUnsub) {
+    state.planUnsub();
+    state.planUnsub = null;
+  }
+
+  state.captainPlans = {};
+  if (!state.game || !state.team) return;
+
+  state.planUnsub = onValue(
+    dbRef(`games/${state.game}/captainPlans/${state.team}`),
+    snap => {
+      state.captainPlans = snap.val() || {};
+      if (!state.started && Object.values(state.captainPlans).some(plan =>
+        Array.isArray(plan?.points) && plan.points.length > 0
+      )) {
+        state.lobbyPlanChanged = true;
+        updateLobbyNavigationButtons();
+      }
+
+      if (!state.planEditing) {
+        for (const squad of PLAN_SQUADS) {
+          state.planDrafts[squad] =
+            getCaptainPlanPoints(state.captainPlans[squad]);
+        }
+      }
+
+      updatePlanningMapRoutes();
+      renderCaptainPlanEditor();
+    },
+    error => {
+      $("captain-plan-status").textContent =
+        `Error cargando los planes: ${error.message}`;
+    }
+  );
+}
+
+function canEditCaptainPlan() {
+  const isCaptain = !!(
+    state.game && state.team && state.uid &&
+    state.captains?.[state.team] === state.uid
+  );
+  return isCaptain && (
+    (!state.started && state.planEditing) ||
+    (state.started && !state.dead && !state.gameOver)
+  );
+}
+
+function getHoldPointIndexes(points) {
+  const indexes = [];
+  (points || []).forEach((point, index) => {
+    if (point?.action === "hold") indexes.push(index);
+  });
+  return indexes;
+}
+
+async function ensureInitialCaptainPlanProgress() {
+  if (!state.game || !state.team || state.captains?.[state.team] !== state.uid) return;
+  const writes = [];
+  for (const squad of PLAN_SQUADS) {
+    const plan = state.captainPlans?.[squad];
+    const holds = getHoldPointIndexes(getCaptainPlanPoints(plan));
+    if (!holds.length) continue;
+    const current = Number(plan?.activeHoldNumber);
+    if (!Number.isInteger(current) || current < 1 || current > holds.length) {
+      const next = { ...plan, activeHoldNumber: 1, updatedAt: Date.now(), updatedBy: state.uid };
+      state.captainPlans[squad] = next;
+      writes.push(update(dbRef(`games/${state.game}/captainPlans/${state.team}/${squad}`), {
+        activeHoldNumber: 1,
+        updatedAt: next.updatedAt,
+        updatedBy: state.uid
+      }));
+    }
+  }
+  if (writes.length) {
+    try { await Promise.all(writes); }
+    catch (error) {
+      console.error("No se pudo inicializar el progreso táctico:", error);
+      toast("No se pudo inicializar el progreso de las rutas tácticas.");
+    }
+  }
+}
+
+function recordCaptainPlanHistory(squad) {
+  const undo = state.planUndo[squad];
+  undo.push(cloneCaptainPlanPoints(state.planDrafts[squad]));
+
+  if (undo.length > 50) undo.shift();
+  state.planRedo[squad] = [];
+}
+
+async function persistCaptainPlan(squad) {
+  if (!canEditCaptainPlan()) return false;
+
+  const points = cloneCaptainPlanPoints(state.planDrafts[squad]);
+  const holdCount = points.filter(point => point.action === "hold").length;
+  if (points.length && !holdCount) {
+    const status = $("captain-plan-status");
+    if (status && !state.started) status.textContent = message;
+    const gameStatus = $("captain-plan-game-status");
+    if (gameStatus && state.started) gameStatus.textContent = message;
+    toast(message);
+    updatePlanningMapRoutes();
+    updateGameCaptainPlanRoute();
+    return false;
+  }
+
+  const planRef = dbRef(`games/${state.game}/captainPlans/${state.team}/${squad}`);
+  if (!points.length) {
+    delete state.captainPlans[squad];
+    updatePlanningMapRoutes();
+    updateGameCaptainPlanRoute();
+    const queuedDelete = state.planWriteQueues[squad] || Promise.resolve();
+    const nextDelete = queuedDelete.catch(() => {}).then(() => remove(planRef));
+    state.planWriteQueues[squad] = nextDelete;
+    await nextDelete;
+    const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
+    if (status) status.textContent = `Plan ${squadName(squad).toUpperCase()} eliminado.`;
+    return true;
+  }
+
+  const previousPlan = state.captainPlans[squad] || {};
+  const previousHoldCount = getHoldPointIndexes(getCaptainPlanPoints(previousPlan)).length;
+  const payload = {
+    points,
+    updatedAt: Date.now(),
+    updatedBy: state.uid
+  };
+  const existingProgress = Number(previousPlan.activeHoldNumber);
+  if (state.started) {
+    // Al añadir una nueva posición de aguantar, activar inmediatamente
+    // esa posición para que el escuadrón siga el destino recién creado.
+    const addedHoldPosition = holdCount > previousHoldCount &&
+      points[points.length - 1]?.action === "hold";
+    payload.activeHoldNumber = addedHoldPosition
+      ? holdCount
+      : previousHoldCount === 0
+        ? 1
+        : Number.isInteger(existingProgress) && existingProgress >= 1
+          ? Math.min(existingProgress, holdCount)
+          : 1;
+    state.selectedPlanSquad = squad;
+
+    if (addedHoldPosition) {
+      state.planGamePendingPointSquad = null;
+      state.planGameToolsVisible = false;
+      state.planGamePlacingSquad = null;
+      if (state.map) state.map.getCanvas().style.cursor = "";
+    }
+  } else if (Number.isInteger(existingProgress) && existingProgress >= 1) {
+    payload.activeHoldNumber = Math.min(existingProgress, holdCount);
+  }
+  state.captainPlans[squad] = payload;
+
+  updatePlanningMapRoutes();
+  updateGameCaptainPlanRoute();
+  fitMapToVisibleCaptainPlans(true);
+
+  const queued = state.planWriteQueues[squad] || Promise.resolve();
+  const nextWrite = queued.catch(() => {}).then(() => set(planRef, payload));
+  state.planWriteQueues[squad] = nextWrite;
+
+  try {
+    await nextWrite;
+    if (!state.started) {
+      state.lobbyPlanChanged = true;
+      updateLobbyNavigationButtons();
+    }
+    const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
+
+    return true;
+  } catch (error) {
+    console.error("Error guardando el plan táctico:", error);
+    const status = state.started ? $("captain-plan-game-status") : $("captain-plan-status");
+    if (status) status.textContent = `No se pudo guardar ${squadName(squad).toUpperCase()}: ${error.message}`;
+    toast("No se pudo guardar el cambio táctico.");
+    throw error;
+  }
+}
+
+async function addCaptainPlanPoint(lngLat, requestedSquad = null) {
+  if (!canEditCaptainPlan()) return;
+
+  const squad = requestedSquad || state.selectedPlanSquad;
+  state.selectedPlanSquad = squad;
+  const points = state.planDrafts[squad] || [];
+
+  if (points.length >= 30) {
+    toast("El recorrido admite un máximo de 30 puntos.");
+    return;
+  }
+
+  recordCaptainPlanHistory(squad);
+  points.push({ lat: lngLat.lat, lng: lngLat.lng });
+  state.planDrafts[squad] = points;
+  if (state.started) state.planGamePendingPointSquad = squad;
+
+  updatePlanningMapRoutes();
+  updateGameCaptainPlanRoute();
+  if (state.started) renderCaptainPlanGameControls();
+  else renderCaptainPlanEditor();
+  await persistCaptainPlan(squad);
+}
+
+async function undoCaptainPlan() {
+  if (!canEditCaptainPlan()) return;
+
+  const squad = state.selectedPlanSquad;
+  const currentPoints = cloneCaptainPlanPoints(state.planDrafts[squad]);
+  let previous = state.planUndo[squad].pop();
+
+  // Al volver a abrir el editor, el recorrido guardado ya está cargado,
+  // pero no existe historial local de esta sesión. En ese caso, Volver
+  // elimina únicamente el último punto guardado, no toda la ruta.
+  if (!previous && currentPoints.length) {
+    previous = currentPoints.slice(0, -1);
+  }
+  if (!previous) return;
+
+  state.planRedo[squad].push(currentPoints);
+  if (state.planRedo[squad].length > 50) state.planRedo[squad].shift();
+  state.planDrafts[squad] = cloneCaptainPlanPoints(previous);
+
+  if (state.started) {
+    const currentLast = currentPoints[currentPoints.length - 1];
+    const previousLast = state.planDrafts[squad][state.planDrafts[squad].length - 1];
+    const wasPending = state.planGamePendingPointSquad === squad;
+    const undidHoldAssignment = currentPoints.length === state.planDrafts[squad].length &&
+      currentLast?.action === "hold" && previousLast?.action !== "hold";
+    if (wasPending || undidHoldAssignment) {
+      state.planGamePendingPointSquad = state.planDrafts[squad].length && previousLast?.action !== "hold" ? squad : null;
+    }
+  }
+  updatePlanningMapRoutes();
+  updateGameCaptainPlanRoute();
+  if (state.started) renderCaptainPlanGameControls();
+  else renderCaptainPlanEditor();
+  await persistCaptainPlan(squad);
+}
+
+async function redoCaptainPlan() {
+  if (!canEditCaptainPlan()) return;
+
+  const squad = state.selectedPlanSquad;
+  const next = state.planRedo[squad].pop();
+  if (!next) return;
+
+  const currentPoints = cloneCaptainPlanPoints(state.planDrafts[squad]);
+  state.planUndo[squad].push(currentPoints);
+  state.planDrafts[squad] = cloneCaptainPlanPoints(next);
+
+  if (state.started) {
+    const currentLast = currentPoints[currentPoints.length - 1];
+    const nextLast = state.planDrafts[squad][state.planDrafts[squad].length - 1];
+    const wasPending = state.planGamePendingPointSquad === squad;
+    const redidPointAddition = state.planDrafts[squad].length > currentPoints.length && nextLast?.action !== "hold";
+    const redidNonHoldAssignment = currentPoints.length === state.planDrafts[squad].length &&
+      currentLast?.action !== "hold" && nextLast?.action !== "hold";
+    if (wasPending || redidPointAddition || redidNonHoldAssignment) {
+      state.planGamePendingPointSquad = state.planDrafts[squad].length && nextLast?.action !== "hold" ? squad : null;
+    }
+  }
+  updatePlanningMapRoutes();
+  updateGameCaptainPlanRoute();
+  if (state.started) renderCaptainPlanGameControls();
+  else renderCaptainPlanEditor();
+  await persistCaptainPlan(squad);
+}
+
+async function toggleCaptainPlanAction(action) {
+  if (!canEditCaptainPlan()) return;
+  if (!TACTICAL_ACTIONS[action]) return;
+
+  const squad = state.selectedPlanSquad;
+  const points = state.planDrafts[squad] || [];
+
+  if (state.started && state.planGamePendingPointSquad !== squad) {
+    toast("Primero añade un nuevo punto al final de la ruta.");
+    return;
+  }
+
+  if (!points.length) {
+    toast("Añade primero un punto al recorrido.");
+    return;
+  }
+
+  recordCaptainPlanHistory(squad);
+
+  const lastPoint = points[points.length - 1];
+  if (lastPoint.action === action) {
+    delete lastPoint.action;
+  } else {
+    // Cada punto admite una sola instrucción. Los iconos de puntos
+    // anteriores se conservan, por lo que un recorrido puede tener varios.
+    lastPoint.action = action;
+  }
+
+  if (state.started) {
+    state.planGamePendingPointSquad = lastPoint.action === "hold" ? null : squad;
+  }
+  updatePlanningMapRoutes();
+  updateGameCaptainPlanRoute();
+  if (state.started) renderCaptainPlanGameControls();
+  else renderCaptainPlanEditor();
+  await persistCaptainPlan(squad);
+}
+
+function tacticalActionSvg(action) {
+  const paths = {
+    hold: `
+      <path d="M5 5h14l-1 10-6 7-6-7z"/>
+    `,
+    stealth: `
+      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M3 21 21 3"/>
+    `,
+    stairs: `
+      <path d="M3 20.6V16.1H8.25V11.6H13.5V7.1H21M3 20.6H21"/>
+    `
+  };
+
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[action]}</svg>`;
+}
+
+function renderCaptainPlanEditor() {
+  const section = $("captain-plan-section");
+  const controls = $("captain-plan-controls");
+  const status = $("captain-plan-status");
+  if (!section || !controls || !status) return;
+  if ($("lobby-plan-screen")?.classList.contains("hidden")) return;
+
+  if (!state.team) {
+    section.classList.add("hidden");
+    return;
+  }
+
+  section.classList.remove("hidden");
+
+  const isCaptain = state.captains?.[state.team] === state.uid;
+  if (!isCaptain) {
+    controls.innerHTML = `
+    `;
+    status.textContent = "Planes compartidos en tiempo real.";
+    return;
+  }
+
+  const squad = PLAN_SQUADS.includes(state.selectedPlanSquad)
+    ? state.selectedPlanSquad
+    : "alfa";
+  state.selectedPlanSquad = squad;
+
+  const points = state.planDrafts[squad] || [];
+  const lastAction = points.length
+    ? points[points.length - 1].action || ""
+    : "";
+
+  const tabs = PLAN_SQUADS.map(value => `
+    <button
+      type="button"
+      class="plan-squad-tab ${value === squad ? "active" : ""}"
+      data-plan-squad="${value}"
+      aria-pressed="${value === squad ? "true" : "false"}"
+    >
+      ${squadName(value)}
+    </button>
+  `).join("");
+
+  const historyButtons = `
+    <div class="plan-history-buttons">
+      <button type="button" class="quiet"
+        data-plan-history="undo"
+        ${state.planUndo[squad].length ? "" : "disabled"}>
+        <span aria-hidden="true">↶</span> Volver
+      </button>
+      <button type="button" class="quiet"
+        data-plan-history="redo"
+        ${state.planRedo[squad].length ? "" : "disabled"}>
+        <span aria-hidden="true">↷</span> Adelante
+      </button>
+    </div>
+  `;
+
+  const actionButtons = Object.entries(TACTICAL_ACTIONS).map(([key, item]) => `
+    <button
+      type="button"
+      class="plan-tactical-action ${lastAction === key ? "active" : ""}"
+      data-plan-action="${key}"
+      aria-pressed="${lastAction === key ? "true" : "false"}"
+      ${points.length ? "" : "disabled"}
+      title="${item.label}"
+    >
+      ${tacticalActionSvg(key)}
+      <span>${item.label}</span>
+    </button>
+  `).join("");
+
+  controls.innerHTML = `
+    <div class="plan-squad-tabs">${tabs}</div>
+    <div class="plan-tactical-actions">${actionButtons}</div>
+    ${historyButtons}
+  `;
+
+  controls.querySelectorAll("[data-plan-squad]").forEach(button => {
+    button.addEventListener("click", () => {
+      const nextSquad = button.dataset.planSquad;
+      if (!PLAN_SQUADS.includes(nextSquad)) return;
+      if (nextSquad === state.selectedPlanSquad && state.planEditing) return;
+
+      state.selectedPlanSquad = nextSquad;
+      if (!state.planEditing) {
+        state.planDrafts[nextSquad] =
+          getCaptainPlanPoints(state.captainPlans[nextSquad]);
+      }
+      state.planEditing = true;
+
+      if (state.planningMap) {
+        state.planningMap.getCanvas().style.cursor = "crosshair";
+      }
+
+      updatePlanningMapRoutes();
+      renderCaptainPlanEditor();
+    });
+  });
+
+  controls.querySelectorAll("[data-plan-history]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (button.dataset.planHistory === "undo") {
+        undoCaptainPlan();
+      } else {
+        redoCaptainPlan();
+      }
+    });
+  });
+
+  controls.querySelectorAll("[data-plan-action]").forEach(button => {
+    button.addEventListener("click", () => {
+      toggleCaptainPlanAction(button.dataset.planAction);
+    });
+  });
+
+  const hasHoldPosition = points.some(point => point.action === "hold");
+  status.textContent = "";
+}
+
+function getActiveHoldNumber(squad) {
+  const plan = state.captainPlans?.[squad] || {};
+  const total = getHoldPointIndexes(getCaptainPlanPoints(plan)).length;
+  if (!total) return { current: 0, total: 0 };
+  const current = Math.max(1, Math.min(total, Number(plan.activeHoldNumber) || 1));
+  return { current, total };
+}
+
+async function setCaptainPlanProgress(squad, nextNumber) {
+  if (state.captains?.[state.team] !== state.uid) return;
+  const plan = state.captainPlans?.[squad];
+  if (!plan) return;
+  const total = getHoldPointIndexes(getCaptainPlanPoints(plan)).length;
+  if (!total) return;
+  const previous = getActiveHoldNumber(squad).current;
+  const next = Math.max(1, Math.min(total, nextNumber));
+  if (next === previous) {
+    renderCaptainPlanGameControls();
+    return;
+  }
+  state.captainPlans[squad] = { ...plan, activeHoldNumber: next };
+  updateGameCaptainPlanRoute();
+  try {
+    const progressRef = dbRef(`games/${state.game}/captainPlans/${state.team}/${squad}`);
+    const queued = state.planWriteQueues[squad] || Promise.resolve();
+    const nextWrite = queued.catch(() => {}).then(() => update(progressRef, {
+      activeHoldNumber: next,
+      updatedAt: Date.now(),
+      updatedBy: state.uid
+    }));
+    state.planWriteQueues[squad] = nextWrite;
+    await nextWrite;
+    const status = $("captain-plan-game-status");
+    if (status) status.textContent = `${squadName(squad).toUpperCase()} · orden ${next} de ${total} activada.`;
+  } catch (error) {
+    state.captainPlans[squad] = { ...state.captainPlans[squad], activeHoldNumber: previous };
+    updateGameCaptainPlanRoute();
+    toast(`No se pudo actualizar la orden de ${squadName(squad).toUpperCase()}: ${error.message}`);
+  }
+  renderCaptainPlanGameControls();
+}
+
+function handleCaptainPlanSquadClick(squad) {
+  if (!state.started || state.dead || state.gameOver || state.captains?.[state.team] !== state.uid) return;
+  state.planGameEditing = true;
+  state.selectedPlanSquad = squad;
+  state.planGameToolsVisible = false;
+  state.planGamePlacingSquad = null;
+  if (state.map) state.map.getCanvas().style.cursor = "";
+  const { current, total } = getActiveHoldNumber(squad);
+  if (!total || current >= total) {
+state.planGameToolsVisible = true;
+cancelMapIdleRouteZoom();
+state.planGamePlacingSquad = squad;
+    state.planGamePendingPointSquad = null;
+    state.placingEnemy = false;
+    state.placingOrder = false;
+    selectUniqueButton(null);
+    if (state.map) state.map.getCanvas().style.cursor = "crosshair";
+    renderCaptainPlanGameControls();
+    toast(total
+      ? `${squadName(squad).toUpperCase()} ha llegado a su última posición. Toca el mapa para añadir el siguiente destino.`
+      : `${squadName(squad).toUpperCase()} no tiene posiciones guardadas. Toca el mapa para crear su ruta.`);
+    return;
+  }
+  state.planGamePlacingSquad = null;
+  setCaptainPlanProgress(squad, current + 1);
+}
+
+function retreatCaptainPlanSquad(squad) {
+  if (!state.started || state.dead || state.gameOver || state.captains?.[state.team] !== state.uid) return;
+  state.planGameEditing = true;
+  state.selectedPlanSquad = squad;
+  state.planGameToolsVisible = false;
+  state.planGamePlacingSquad = null;
+  const { current } = getActiveHoldNumber(squad);
+  if (current > 1) setCaptainPlanProgress(squad, current - 1);
+  else {
+    toast(`${squadName(squad).toUpperCase()} ya está en su primera posición.`);
+    renderCaptainPlanGameControls();
+  }
+}
+
+function renderCaptainPlanGameControls() {
+  const section = $("captain-plan-game-controls");
+  const editor = $("captain-plan-game-editor");
+  const status = $("captain-plan-game-status");
+  if (!section || !editor || !status) return;
+  const isCaptain = state.started && state.captains?.[state.team] === state.uid;
+  const canCommand = isCaptain && !state.dead && !state.gameOver;
+  section.classList.toggle("hidden", !canCommand);
+  if (!canCommand) {
+    editor.innerHTML = "";
+    return;
+  }
+
+  const squad = PLAN_SQUADS.includes(state.selectedPlanSquad) ? state.selectedPlanSquad : "alfa";
+  const points = state.planDrafts[squad] || getCaptainPlanPoints(state.captainPlans[squad]);
+  const pendingPoint = state.planGamePendingPointSquad === squad && points.length > 0;
+  const undoDisabled = !state.planUndo[squad]?.length;
+  const redoDisabled = !state.planRedo[squad]?.length;
+  const historyButtons = `
+    <div class="plan-history-buttons">
+      <button type="button" class="quiet" data-game-plan-history="undo" ${undoDisabled ? "disabled" : ""}><span aria-hidden="true">↶</span> Volver</button>
+      <button type="button" class="quiet" data-game-plan-history="redo" ${redoDisabled ? "disabled" : ""}><span aria-hidden="true">↷</span> Adelante</button>
+    </div>`;
+  const squadButtons = PLAN_SQUADS.map(value => {
+    const alivePlayers = gameMemberUids().filter(uid =>
+      squadFor(uid) === value &&
+      !!state.teamPlayerData?.[uid] &&
+      state.teamPlayerData[uid]?.dead !== true
+    ).length;
+    if (alivePlayers === 0) return "";
+    const progress = getActiveHoldNumber(value);
+    const placing = state.planGamePlacingSquad === value;
+    return `<button type="button" class="plan-game-squad-button squad-${value} ${value === squad ? "active" : ""} ${placing ? "placing" : ""}" data-game-plan-squad="${value}" aria-pressed="${value === squad ? "true" : "false"}">
+      ${squadBadgeSvg(value)}<span>${squadName(value)}</span><small>${progress.total ? `${progress.current}/${progress.total}` : "Sin ruta"}</small>
+    </button>`;
+  }).join("");
+  const lastAction = points.length ? points[points.length - 1].action || "" : "";
+  const showTools = state.planGameToolsVisible && state.planGamePlacingSquad === squad;
+  const actionButtons = showTools ? Object.entries(TACTICAL_ACTIONS).map(([key, item]) => `
+    <button type="button" class="plan-tactical-action ${lastAction === key ? "active" : ""}" data-game-plan-action="${key}" ${pendingPoint ? "" : "disabled"} title="${item.label}">
+      ${tacticalActionSvg(key)}<span>${item.label}</span>
+    </button>`).join("") : "";
+
+  editor.innerHTML = `<div class="plan-game-squad-buttons">${squadButtons}</div>${showTools ? `<div class="plan-tactical-actions">${actionButtons}</div>${historyButtons}` : ""}`;
+  editor.querySelectorAll("[data-game-plan-squad]").forEach(button => {
+    const targetSquad = button.dataset.gamePlanSquad;
+    button.addEventListener("pointerdown", () => {
+      clearTimeout(state.planLongPressTimer);
+      state.planLongPressTimer = setTimeout(() => {
+        state.planLongPressTimer = null;
+        state.planSuppressNextClick = targetSquad;
+        setTimeout(() => {
+          if (state.planSuppressNextClick === targetSquad) state.planSuppressNextClick = null;
+        }, 700);
+        retreatCaptainPlanSquad(targetSquad);
+      }, 1000);
+    });
+    const clearLongPress = () => {
+      if (state.planLongPressTimer) clearTimeout(state.planLongPressTimer);
+      state.planLongPressTimer = null;
+    };
+    button.addEventListener("pointerup", clearLongPress);
+    button.addEventListener("pointercancel", clearLongPress);
+    button.addEventListener("pointerleave", clearLongPress);
+    button.addEventListener("click", () => {
+      if (state.planSuppressNextClick === targetSquad) {
+        state.planSuppressNextClick = null;
+        return;
+      }
+      handleCaptainPlanSquadClick(targetSquad);
+    });
+    button.addEventListener("contextmenu", event => event.preventDefault());
+  });
+  editor.querySelectorAll("[data-game-plan-history]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (button.dataset.gamePlanHistory === "undo") undoCaptainPlan();
+      else redoCaptainPlan();
+    });
+  });
+  editor.querySelectorAll("[data-game-plan-action]").forEach(button => {
+    button.addEventListener("click", () => toggleCaptainPlanAction(button.dataset.gamePlanAction));
+  });
+
+  status.textContent = "";
+}
+
+
+function getVisiblePlanSquads() {
+  return state.captains?.[state.team] === state.uid ? PLAN_SQUADS : [squadFor(state.uid)];
+}
+
+function fitMapToVisibleCaptainPlans(animate = true) {
+  const map = state.map;
+  if (!map) return;
+
+  // Mantener el encuadre fijo mientras el capitán está ampliando una ruta.
+  // También bloquea los reajustes provocados por la sincronización de Firebase.
+  if (state.started && state.planGameEditing &&
+      state.planGameToolsVisible && state.planGamePlacingSquad) {
+    cancelMapIdleRouteZoom();
+    return;
+  }
+  if (!map.isStyleLoaded?.()) {
+    if (!map.__squadPlanFitWaiting) {
+      map.__squadPlanFitWaiting = true;
+      map.once("idle", () => {
+        map.__squadPlanFitWaiting = false;
+        fitMapToVisibleCaptainPlans(false);
+      });
+    }
+    return;
+  }
+
+  // El encuadre incluye exclusivamente el tramo activo (no transparente)
+  // de cada escuadrón visible. Los borradores y destinos futuros se excluyen.
+  const coordinates = [];
+  for (const squad of getVisiblePlanSquads()) {
+    const plan = state.captainPlans?.[squad] || {};
+    const points = getCaptainPlanPoints(plan);
+    if (!points.length) continue;
+
+    const holdIndexes = [];
+    for (let i = 0; i < points.length; i++) {
+      if (points[i].action === "hold") holdIndexes.push(i);
+    }
+    if (!holdIndexes.length) continue;
+
+    const activeHoldNumber = Math.max(1, Number(plan.activeHoldNumber) || 1);
+    const activeIndex = holdIndexes[Math.min(activeHoldNumber, holdIndexes.length) - 1];
+    if (!Number.isInteger(activeIndex) || activeIndex < 0) continue;
+
+    const previousHoldIndex = activeHoldNumber > 1
+      ? (holdIndexes[activeHoldNumber - 2] ?? -1)
+      : -1;
+    const segmentStart = Math.max(0, previousHoldIndex);
+    // Incluye el punto de mantener posición que cierra el tramo activo.
+    for (let i = segmentStart; i <= activeIndex; i++) {
+      const point = points[i];
+      if (point && Number.isFinite(point.lng) && Number.isFinite(point.lat)) {
+        coordinates.push([point.lng, point.lat]);
+      }
+    }
+  }
+
+  if (!coordinates.length) return;
+
+  map.resize();
+  const container = map.getContainer();
+  const width = container.clientWidth || 0;
+  const height = container.clientHeight || 0;
+  if (width < 2 || height < 2) {
+    requestAnimationFrame(() => fitMapToVisibleCaptainPlans(false));
+    return;
+  }
+
+  const banner = container.querySelector(".squad-alive-banner");
+  const bannerHeight = banner ? banner.getBoundingClientRect().height : 0;
+  const usableHeight = Math.max(1, height - bannerHeight);
+  // 80% central: 10% de margen en cada lado del área bajo el banner.
+  const horizontal = Math.ceil(width * 0.10);
+  const vertical = Math.ceil(usableHeight * 0.10);
+  const padding = {
+    left: horizontal,
+    right: horizontal,
+    top: Math.ceil(bannerHeight + vertical),
+    bottom: vertical
+  };
+
+  map.stop();
+  if (coordinates.length === 1) {
+    map.jumpTo({
+      center: coordinates[0],
+      zoom: Math.min(18, Math.max(16, map.getZoom())),
+      padding
+    });
+    return;
+  }
+
+  const bounds = new maplibregl.LngLatBounds();
+  coordinates.forEach(coord => bounds.extend(coord));
+  const camera = map.cameraForBounds(bounds, { padding, maxZoom: 18 });
+  if (camera) map.jumpTo(camera);
+}
+
+function ensureSquadAliveBanner() {
+  const container = state.map?.getContainer() || $("map");
+  if (!container || container.querySelector(".squad-alive-banner")) return;
+  const banner = document.createElement("div");
+  banner.className = "squad-alive-banner";
+  banner.setAttribute("aria-live", "polite");
+  banner.innerHTML = `<span class="squad-alive-banner-content"></span>`;
+  container.appendChild(banner);
+}
+function updateCaptainDeathAlert() {
+  const container = state.map?.getContainer();
+  if (!container) return;
+
+  const captainUid = state.captains?.[state.team];
+  if (!captainUid || captainUid === state.uid) return;
+
+  const captain = state.teamPlayerData?.[captainUid];
+  const isDead = captain?.dead === true;
+
+  let alert = container.querySelector(".captain-death-alert");
+
+  if (!isDead) {
+    state.captainDeathAlertDismissed = false;
+    alert?.remove();
+    return;
+  }
+
+  if (state.captainDeathAlertDismissed || alert) return;
+
+  alert = document.createElement("div");
+  alert.className = "captain-death-alert";
+  alert.textContent = "⚠ EL CAPITÁN HA SIDO ELIMINADO · PULSA PARA CERRAR";
+
+  Object.assign(alert.style, {
+    position: "absolute",
+    zIndex: "1000",
+    top: "50%",
+    left: "50%",
+    transform: "translate(-50%, -50%)",
+    width: "85%",
+    padding: "18px",
+    background: "#761d1d",
+    color: "#ffffff",
+    border: "2px solid #ff5555",
+    borderRadius: "10px",
+    textAlign: "center",
+    fontWeight: "bold",
+    cursor: "pointer",
+    boxShadow: "0 4px 20px #0009"
+  });
+
+  alert.addEventListener("click", () => {
+    state.captainDeathAlertDismissed = true;
+    alert.remove();
+  });
+
+  container.appendChild(alert);
+}
+function updateSquadAliveBanner() {
+  const container = state.map?.getContainer() || $("map");
+  if (!container) return;
+
+  ensureSquadAliveBanner();
+
+  const target = container.querySelector(".squad-alive-banner-content");
+  if (!target) return;
+
+  const players = state.teamPlayerData || {};
+  const captainUid = state.captains?.[state.team];
+  const captainDead = captainUid && players[captainUid]?.dead === true;
+
+  const squadCounts = PLAN_SQUADS.map(squad => {
+    const members = gameMemberUids().filter(uid => squadFor(uid) === squad);
+    const total = members.length;
+    const alive = members.filter(uid => players[uid]?.dead !== true).length;
+
+    return `<span class="squad-alive-count squad-${squad}">
+      <b>${squadName(squad).toUpperCase()}</b> ${alive}/${total}
+    </span>`;
+  }).join(`<i aria-hidden="true">·</i>`);
+
+  const captainStatus = captainUid
+    ? `<span class="captain-banner-status ${captainDead ? "is-dead" : "is-alive"}">
+        CAPITÁN ${captainDead ? "ELIMINADO" : "VIVO"}
+        <span class="captain-badge"
+              title="Capitán"
+              aria-label="Capitán">C</span>
+      </span>`
+    : "";
+
+  target.innerHTML = squadCounts + captainStatus;
+}
+
+function isHoldPointAcknowledged(squad, number, point) {
+  const players = state.teamPlayerData || {};
+  return Object.entries(players).some(([uid, player]) => {
+    if (squadFor(uid) !== squad) return false;
+    const ack = player?.holdAcknowledgements?.[squad]?.[number];
+    return !!(ack && Math.abs(Number(ack.lat) - Number(point.lat)) < 0.000001 &&
+      Math.abs(Number(ack.lng) - Number(point.lng)) < 0.000001);
+  });
+}
+
+function refreshHoldAnchorAcknowledgements() {
+  for (const [id, marker] of state.markers.entries()) {
+    if (!id.startsWith("captain-plan-hold-")) continue;
+    const el = marker.getElement();
+    if (!el) continue;
+    const squad = el.dataset.holdSquad, number = Number(el.dataset.holdNumber);
+    const point = { lat: Number(el.dataset.holdLat), lng: Number(el.dataset.holdLng) };
+    const active = el.dataset.inactive !== "true";
+    const acknowledged = active && isHoldPointAcknowledged(squad, number, point);
+    el.classList.toggle("hold-anchor-active", active);
+    el.classList.toggle("hold-anchor-acknowledged", acknowledged);
+    el.classList.toggle("hold-anchor-awaiting", active && !acknowledged);
+el.style.setProperty(
+  "--plan-hold-color",
+  SQUAD_COLORS[squad] || "#ffffff"
+);
+    // Al confirmar la posición, sustituir el número parpadeante por
+    // el mismo escudo que utiliza el botón de planificación táctica.
+    const confirmedIcon = tacticalActionSvg("hold");
+    const numberedBadge = `<span class="plan-hold-number-badge" style="--plan-hold-color:${SQUAD_COLORS[squad] || "#fff"}">${number}</span>`;
+    const nextContent = acknowledged ? confirmedIcon : numberedBadge;
+    if (el.innerHTML !== nextContent) el.innerHTML = nextContent;
+  }
+}
+
+function getGamePlanIconOpacityExpression() {
+  return [
+    "case",
+    ["==", ["get", "pending"], true], 0,
+    ["==", ["get", "action"], "hold"], 0,
+    1
+  ];
+}
+
+function bindHoldMarkerPress(element) {
+  if (element.dataset.holdPressBound === "true") return;
+  element.dataset.holdPressBound = "true";
+  element.style.touchAction = "none";
+  let pressTimer = null;
+  const cancel = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null; };
+  element.addEventListener("pointerdown", event => {
+    const squad = element.dataset.holdSquad;
+    if (element.dataset.inactive === "true") return;
+    if (!state.uid || squadFor(state.uid) !== squad || state.dead || !state.started) return;
+    event.preventDefault();
+    event.stopPropagation();
+    try { element.setPointerCapture(event.pointerId); } catch {}
+    cancel();
+    pressTimer = setTimeout(async () => {
+      const number = Number(element.dataset.holdNumber);
+      const lat = Number(element.dataset.holdLat), lng = Number(element.dataset.holdLng);
+      try {
+        await set(dbRef(`games/${state.game}/teamPlayers/${state.team}/${state.uid}/holdAcknowledgements/${squad}/${number}`), {
+          lat, lng, acknowledgedAt: Date.now()
+        });
+        toast(`Posición ${number} confirmada.`);
+      } catch (error) {
+        toast(`No se pudo confirmar la posición: ${error.message}`);
+      }
+    }, 1000);
+  });
+  for (const eventName of ["pointerup", "pointercancel", "pointerleave"]) {
+    element.addEventListener(eventName, event => { event.stopPropagation(); cancel(); });
+  }
+  element.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
+}
+
+function syncCaptainPlanHoldAnchors(visibleSquads = PLAN_SQUADS) {
+  if (!state.map || !state.started || !state.map.getSource("game-plan-source")) return;
+  const wanted = new Set();
+  for (const squad of visibleSquads) {
+    let number = 0;
+    const points = state.planGameEditing && squad === state.selectedPlanSquad
+      ? cloneCaptainPlanPoints(state.planDrafts[squad])
+      : getCaptainPlanPoints(state.captainPlans?.[squad]);
+    const activeHoldNumber = Math.max(1, Number(state.captainPlans?.[squad]?.activeHoldNumber) || 1);
+    for (const point of points) {
+      if (point.action !== "hold") continue;
+      number++;
+      const id = `captain-plan-hold-${squad}-${number}`;
+      wanted.add(id);
+      addOrUpdateMarker(id, {
+        lat: point.lat,
+        lng: point.lng,
+        kind: "plan-hold-anchor",
+        squad,
+        number,
+        active: number === activeHoldNumber,
+        color: SQUAD_COLORS[squad]
+      });
+    }
+  }
+  for (const id of [...state.markers.keys()]) {
+    if (id.startsWith("captain-plan-hold-") && !wanted.has(id)) removeMarker(id);
+  }
+  refreshHoldAnchorAcknowledgements();
+}
+function cancelMapIdleRouteZoom() {
+  if (state.mapFollowResumeTimer) {
+    clearTimeout(state.mapFollowResumeTimer);
+  }
+  state.mapFollowResumeTimer = null;
+}
+
+function scheduleMapIdleRouteZoom() {
+  // No reajustar el zoom mientras el capitán amplía una ruta.
+  if (state.planGameEditing &&
+      state.planGameToolsVisible &&
+      state.planGamePlacingSquad) {
+    cancelMapIdleRouteZoom();
+    return;
+  }
+
+  cancelMapIdleRouteZoom();
+  state.mapFollowResumeTimer = setTimeout(() => {
+    state.mapFollowResumeTimer = null;
+    fitMapToVisibleCaptainPlans(true);
+  }, 5000);
+}
+function makeMap() {
+  state.map = new maplibregl.Map({
+    container: "map",
+    center: FIELD.center,
+    zoom: 16,
+    minZoom: 10,
+    maxZoom: 19,
+    attributionControl: { compact: false },
+    style: {
+      version: 8,
+      sources: {
+        osm: {
+          type: "raster",
+          tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+          tileSize: 256,
+          attribution: "© OpenStreetMap",
+        },
+      },
+      layers: [{ id: "osm", type: "raster", source: "osm" }],
+    },
+  });
+
+
+state.map.on("dragstart", () => {
+  state.mapFollowing = false;
+  cancelMapIdleRouteZoom();
+});
+
+state.map.on("dragend", scheduleMapIdleRouteZoom);
+state.map.on("zoomend", scheduleMapIdleRouteZoom);
+state.map.on("rotateend", scheduleMapIdleRouteZoom);
+state.map.on("pitchend", scheduleMapIdleRouteZoom);
+
+const mapCanvas = state.map.getCanvas();
+mapCanvas.addEventListener("pointerdown", cancelMapIdleRouteZoom);
+mapCanvas.addEventListener("pointerup", scheduleMapIdleRouteZoom);
+mapCanvas.addEventListener("wheel", scheduleMapIdleRouteZoom, { passive: true });
+  state.map.on("move", updateOffscreenIndicators);
+state.map.on("resize", updateOffscreenIndicators);
+  state.map.on("rotate", updateOwnHeadingMarker);
+  state.map.on("load", () => {
+    state.map.addSource("field-outline", {
+      type: "geojson",
+      data: {
+        type: "Feature",
+        geometry: {
+          type: "Polygon",
+          coordinates: [[...FIELD.polygon, FIELD.polygon[0]]],
+        },
+        properties: {},
+      },
+    });
+    state.map.addLayer({
+      id: "field-fill",
+      type: "fill",
+      source: "field-outline",
+      paint: { "fill-color": "#e6b84a", "fill-opacity": 0.12 },
+    });
+    
+    state.map.addLayer({
+      id: "field-line",
+      type: "line",
+      source: "field-outline",
+      paint: {
+        "line-color": "#e6b84a",
+        "line-width": 3,
+        "line-dasharray": [2, 1],
+      },
+    });
+
+    // Capa GeoJSON: entradas del campo
+    state.map.addSource("field-entrances", {
+      type: "geojson",
+      data: "./Fields/Entradas.geojson",
+    });
+
+    state.map.addLayer({
+      id: "field-entrances-fill",
+      type: "fill",
+      source: "field-entrances",
+      paint: {
+        "fill-color": "#32c878",
+        "fill-opacity": 0.65,
+      },
+    });
+
+    state.map.addLayer({
+      id: "field-entrances-line",
+      type: "line",
+      source: "field-entrances",
+      paint: {
+        "line-color": "#b9ffd3",
+        "line-width": 2.5,
+      },
+    });
+
+    
+    // Capa GeoJSON: construcciones
+    state.map.addSource("construccion", {
+      type: "geojson",
+      data: "./Fields/Construccion.geojson",
+    });
+
+    // Relleno de las construcciones
+    state.map.addLayer({
+      id: "construccion-fill",
+      type: "fill",
+      source: "construccion",
+      paint: {
+        "fill-color": "#b9a58a",
+        "fill-opacity": 0.45,
+      },
+    });
+addCaptainPlanLayers(state.map, "game-plan");
+updateGameCaptainPlanRoute();
+ensureSquadAliveBanner();
+updateSquadAliveBanner();
+fitMapToVisibleCaptainPlans(false);
+    // Contorno de las construcciones
+    state.map.addLayer({
+      id: "construccion-line",
+      
+      type: "line",
+      source: "construccion",
+      paint: {
+        "line-color": "#f0d6a5",
+        "line-width": 2,
+      },
+    });
+
+    applyFieldLayerOrder(state.map, [
+      "field-fill",
+      "field-line",
+      "construccion-fill",
+      "construccion-line",
+      "field-entrances-fill",
+      "field-entrances-line",
+      "game-plan-lines-solid",
+      "game-plan-lines-stealth",
+      "game-plan-action-circles",
+      "game-plan-action-icons"
+    ]);
+  });
+  state.map.on("click", (e) => {
+    if (!state.started) return;
+    if (state.planGamePlacingSquad && !state.dead && !state.gameOver && state.captains?.[state.team] === state.uid) {
+      const squad = state.planGamePlacingSquad;
+      state.selectedPlanSquad = squad;
+      state.planGameEditing = true;
+      if (state.map) state.map.getCanvas().style.cursor = "";
+      addCaptainPlanPoint(e.lngLat, squad).catch(error => console.error("No se pudo añadir el punto táctico:", error));
+      renderCaptainPlanGameControls();
+      return;
+    }
+    state.mapClick = [e.lngLat.lng, e.lngLat.lat];
+    if (state.placingOrder) {
+      state.placingOrder = false;
+      placeCaptainOrder(state.orderSquad || "alfa", state.mapClick);
+    } else if (state.placingEnemy) {
+      state.placingEnemy = false;
+      placeTeamMark("enemy", state.mapClick);
+    }
+    state.mapClick = null;
+  });
+}
+function renderTeamPlayerMarkers() {
+  const seen = new Set();
+  let count = 0;
+  applySquadTheme();
+  for (const [uid, p] of Object.entries(state.teamPlayerData || {})) {
+    if (p?.team !== state.team) continue;
+    const squad = squadFor(uid);
+    const color = uid === state.uid ? SQUAD_DARK_COLORS[squad] : SQUAD_COLORS[squad];
+    if (p?.dead === true) {
+      const lat = Number.isFinite(p.deathLat) ? p.deathLat : p.lat;
+      const lng = Number.isFinite(p.deathLng) ? p.deathLng : p.lng;
+      const id = `grave-${uid}`;
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        seen.add(id);
+        addOrUpdateMarker(id, { lat, lng, team: state.team, squad, color, kind: "grave", name: p.name });
+      }
+      removeMarker(`player-${uid}`);
+      continue;
+    }
+    if (Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && p.online) {
+      const id = `player-${uid}`;
+      seen.add(id);
+      addOrUpdateMarker(id, { ...p, squad, color, kind: "player" });
+      count++;
+    }
+  }
+  for (const id of state.markers.keys())
+    if ((id.startsWith("player-") || id.startsWith("grave-")) && !seen.has(id)) removeMarker(id);
+  $("member-count").textContent = String(count);
+}
+function markerStackZIndex(kind) {
+  // Por encima de las rutas: GPS, señales de enemigo y, finalmente, SOS.
+  if (kind === "help") return "300";
+  if (kind === "enemy") return "200";
+  if (kind === "player" || kind === "grave") return "100";
+  if (kind === "plan-hold-anchor") return "80";
+  if (kind === "order") return "70";
+  return "";
+}
+
+function addOrUpdateMarker(id, p) {
+  if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
+  let m = state.markers.get(id);
+  if (!m) {
+    const el = document.createElement("div");
+    const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
+    el.className = `map-marker ${
+  p.kind === "enemy" ? "enemy-map-marker" :
+  p.kind === "grave" ? "grave-marker" :
+  p.kind === "help" ? "team-mark-marker" :
+  p.kind === "order" ? "order-marker" :
+  p.kind === "plan-hold-anchor" ? "plan-hold-anchor-marker" :
+  isOwnPlayer ? "player-marker own-player-marker" :
+  "player-marker"
+}`;
+    el.style.background = p.kind === "order"
+  ? "transparent"
+  : (p.kind === "enemy" || p.kind === "help")
+    ? "#ef4444"
+    : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
+    el.title = p.kind === "grave" ? `Jugador eliminado: ${p.name || "Soldado"}` : p.kind === "help" ? "Ayuda" : p.kind === "enemy" ? "Enemigo" : p.kind === "order" ? `Orden del escuadrón ${String(p.squad || "").toUpperCase()}` : isOwnPlayer ? `Tu posición · ${p.name || "Tú"}` : p.name || "Jugador";
+    if (p.kind === "enemy") el.innerHTML = ENEMY_ICON;
+    if (p.kind === "help") el.textContent = "SOS";
+if (p.kind === "order") {
+  el.innerHTML = squadBadgeSvg(p.squad);
+}
+    if (p.kind === "plan-hold-anchor") {
+      el.style.setProperty("--plan-hold-color", p.color || "#ffffff");
+      el.innerHTML = `<span class="plan-hold-number-badge">${p.number}</span>`;
+      el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
+      el.dataset.inactive = p.active ? "false" : "true";
+      el.dataset.holdSquad = p.squad;
+      el.dataset.holdNumber = String(p.number);
+      el.dataset.holdLat = String(p.lat);
+      el.dataset.holdLng = String(p.lng);
+      el.style.opacity = "1";
+      el.style.pointerEvents = p.active ? "auto" : "none";
+      bindHoldMarkerPress(el);
+    }
+    if (p.kind === "grave") el.textContent = "🪦";
+    if (isOwnPlayer) {
+  el.innerHTML = `
+    <span class="own-player-cone"></span>
+    <span class="own-player-symbol">★</span>
+  `;
+}
+m = new maplibregl.Marker({ element: el })
+  .setLngLat([p.lng, p.lat])
+  .addTo(state.map);
+
+m.getElement().style.zIndex = markerStackZIndex(p.kind);
+
+state.markers.set(id, m);
+  } else {
+    m.setLngLat([p.lng, p.lat]);
+    const el = m.getElement();
+m.getElement().style.zIndex = markerStackZIndex(p.kind);
+    if (el) {
+      el.style.background = p.kind === "order"
+  ? "transparent"
+  : (p.kind === "enemy" || p.kind === "help")
+    ? "#ef4444"
+    : (p.color || (p.team === "red" ? "#ef4444" : "#2388d1"));
+      const isOwnPlayer = p.kind === "player" && id === `player-${state.uid}`;
+      el.classList.toggle("own-player-marker", isOwnPlayer);
+if (isOwnPlayer) {
+  if (!el.querySelector(".own-player-cone")) {
+    el.innerHTML = `
+      <span class="own-player-cone"></span>
+      <span class="own-player-symbol">★</span>
+    `;
+  }
+
+  el.title = `Tu posición · ${p.name || "Tú"}`;
+} else if (p.kind === "order") {
+  el.innerHTML = squadBadgeSvg(p.squad);
+  el.title = `Orden del escuadrón ${String(p.squad || "").toUpperCase()}`;
+} else if (p.kind === "plan-hold-anchor") {
+  el.style.setProperty("--plan-hold-color", p.color || "#ffffff");
+  el.innerHTML = `<span class="plan-hold-number-badge">${p.number}</span>`;
+  el.title = `${String(p.squad || "").toUpperCase()} · Mantener posición ${p.number}`;
+  el.dataset.inactive = p.active ? "false" : "true";
+  el.dataset.holdSquad = p.squad;
+  el.dataset.holdNumber = String(p.number);
+  el.dataset.holdLat = String(p.lat);
+  el.dataset.holdLng = String(p.lng);
+  el.style.opacity = "1";
+  el.style.pointerEvents = p.active ? "auto" : "none";
+  bindHoldMarkerPress(el);
+} else if (p.kind === "enemy") {
+  el.innerHTML = ENEMY_ICON;
+  el.title = "Enemigo";
+      } else if (p.kind === "help") {
+        el.textContent = "SOS";
+        el.title = "Ayuda";
+      } else if (p.kind === "player") {
+        el.textContent = "";
+        el.title = p.name || "Jugador";
+      }
+    }
+  }
+
+updateOffscreenIndicators();
+  updateOwnHeadingMarker();
+}
+
+
+function updateOffscreenIndicators() {
+  if (!state.map) return;
+
+  const container = state.map.getContainer();
+
+  if (!state.offscreenLayer) {
+    state.offscreenLayer = document.createElement("div");
+    state.offscreenLayer.className = "offscreen-indicators";
+    container.appendChild(state.offscreenLayer);
+  }
+
+const width = container.clientWidth;
+const height = container.clientHeight;
+
+const marginX = 10;
+const marginY = 22;
+
+const centerX = width / 2;
+const centerY = height / 2;
+const mapRect = container.getBoundingClientRect();
+const candidates = [];
+
+  for (const [id, marker] of state.markers.entries()) {
+    const isOwnPosition = id === `player-${state.uid}`;
+    const isSquadOrder = id.startsWith(`captain-order-${state.team}-`);
+    const isHoldAnchor = id.startsWith("captain-plan-hold-");
+    const originalElement = marker.getElement();
+    const isActiveHold = isHoldAnchor && originalElement?.dataset.inactive !== "true";
+
+    // Miniaturas solo para la posición propia, órdenes y mantener posición activo.
+    // Los puntos de mantener posición futuros/inactivos no generan indicadores.
+    if (!isOwnPosition && !isSquadOrder && !isActiveHold) {
+      if (isHoldAnchor && originalElement) originalElement.style.opacity = "";
+      continue;
+    }
+
+const position = marker.getLngLat();
+const point = state.map.project(position);
+
+const markerRect = originalElement.getBoundingClientRect();
+
+// Calcular qué porcentaje del icono grande permanece visible.
+const visibleWidth = Math.max(
+  0,
+  Math.min(markerRect.right, mapRect.right) -
+  Math.max(markerRect.left, mapRect.left)
+);
+
+const visibleHeight = Math.max(
+  0,
+  Math.min(markerRect.bottom, mapRect.bottom) -
+  Math.max(markerRect.top, mapRect.top)
+);
+
+const markerArea = Math.max(
+  1,
+  markerRect.width * markerRect.height
+);
+
+const visibleRatio =
+  (visibleWidth * visibleHeight) / markerArea;
+
+const largeMarkerVisible = visibleRatio >= 0.20;
+
+// Nunca mostrar el grande y la miniatura simultáneamente.
+originalElement.style.opacity = largeMarkerVisible ? "" : "0";
+
+if (largeMarkerVisible) continue;
+
+// Si está completamente fuera, mostrar la miniatura.
+
+    const dx = point.x - centerX;
+    const dy = point.y - centerY;
+
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) continue;
+
+const tx = Math.abs(dx) > 0
+  ? (width / 2 - marginX) / Math.abs(dx)
+  : Infinity;
+
+const ty = Math.abs(dy) > 0
+  ? (height / 2 - marginY) / Math.abs(dy)
+  : Infinity;
+
+    const t = Math.min(tx, ty);
+
+    if (!Number.isFinite(t)) continue;
+
+    const x = centerX + dx * t;
+    const y = centerY + dy * t;
+
+    const side = tx < ty
+      ? (dx < 0 ? "left" : "right")
+      : (dy < 0 ? "top" : "bottom");
+
+    candidates.push({
+      id,
+      x,
+      y,
+      side,
+      angle: Math.atan2(dy, dx) * 180 / Math.PI,
+      icon: isOwnPosition
+        ? `<span class="offscreen-player-star">★</span>`
+        : originalElement.innerHTML,
+      background: isOwnPosition
+        ? originalElement.style.background
+        : "transparent",
+      opacity: 1
+    });
+  }
+
+  // Separar indicadores que coincidan en el mismo borde.
+  for (const side of ["top", "bottom", "left", "right"]) {
+    const group = candidates.filter(item => item.side === side);
+
+group.forEach((item, index) => {
+  const offset = (index - (group.length - 1) / 2) * 25;
+
+  if (side === "top" || side === "bottom") {
+    item.x = Math.max(
+      marginX,
+      Math.min(width - marginX - 20, item.x + offset)
+    );
+  } else {
+    item.y = Math.max(
+      marginY + 10,
+      Math.min(height - marginY - 10, item.y + offset)
+    );
+  }
+});
+  }
+
+  const activeIds = new Set();
+
+  for (const item of candidates) {
+    activeIds.add(item.id);
+
+    let element = state.offscreenIndicators.get(item.id);
+
+    if (!element) {
+      element = document.createElement("div");
+      element.className = "offscreen-indicator";
+      state.offscreenIndicators.set(item.id, element);
+      state.offscreenLayer.appendChild(element);
+    }
+
+element.innerHTML = `
+  <span class="offscreen-icon"></span>
+`;
+
+    const icon = element.querySelector(".offscreen-icon");
+    icon.innerHTML = item.icon;
+    icon.style.background = item.background;
+    icon.style.opacity = String(item.opacity ?? 1);
+
+const lateral = item.side === "left" || item.side === "right";
+
+element.style.left = `${lateral ? item.x - 10 : item.x}px`;
+element.style.top = `${lateral ? item.y - 10 : item.y}px`;
+  }
+
+  // Eliminar los indicadores que ya no sean necesarios.
+  for (const [id, element] of state.offscreenIndicators.entries()) {
+    if (!activeIds.has(id)) {
+      element.remove();
+      state.offscreenIndicators.delete(id);
+    }
+  }
+}
+
+
+
+function selectUniqueButton(id) {
+  const allButtons = [
+    "locate-btn",
+    "help-mark-btn",
+    "enemy-mark-btn"
+  ];
+
+  allButtons.forEach(buttonId => {
+    $(buttonId)?.classList.remove("selected", "placing");
+  });
+
+  if (id) $(id)?.classList.add("selected");
+}
+
+
+function removeMarker(id) {
+  const m = state.markers.get(id);
+  if (m) {
+    m.remove();
+    state.markers.delete(id);
+  }
+  state.markerExpiries?.delete(id);
+  updateOffscreenIndicators();
+  updateOwnHeadingMarker();
+}
+
+function formatMatchDuration(ms) {
+  const totalSeconds = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return hours > 0
+    ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+    : `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+
+async function checkGameWinner(teamStatus) {
+  if (!state.game || state.gameOver || !state.uid) return;
+
+  const teams = ["red", "blue"];
+
+  const rosters = Object.fromEntries(
+    teams.map(team => [
+      team,
+      Object.entries(teamStatus?.[team] || {}).map(([uid, player]) => ({
+        uid: player?.uid || uid,
+        name: player?.name || "Jugador",
+        squad: player?.squad || "alfa",
+        alive: player?.alive === true
+      }))
+    ])
+  );
+
+  // No finalizar si falta alguno de los equipos.
+  if (teams.some(team => rosters[team].length === 0)) return;
+
+  const eliminated = teams.filter(team =>
+    rosters[team].every(player => player.alive === false)
+  );
+
+  if (eliminated.length === 0) return;
+
+  const winnerTeam = eliminated.length === 2
+    ? "draw"
+    : eliminated[0] === "red" ? "blue" : "red";
+
+  const survivors = winnerTeam === "draw"
+    ? []
+    : rosters[winnerTeam]
+        .filter(player => player.alive)
+        .map(player => ({
+          uid: player.uid,
+          name: player.name,
+          squad: player.squad
+        }));
+
+  const endedAt = Date.now();
+
+  const result = {
+    winnerTeam,
+    loserTeam: winnerTeam === "draw" ? "draw" : eliminated[0],
+    survivors,
+    players: {
+      red: rosters.red,
+      blue: rosters.blue
+    },
+    startedAt: state.gameStartedAt || endedAt,
+    endedAt,
+    durationMs: Math.max(
+      0,
+      endedAt - (state.gameStartedAt || endedAt)
+    )
+  };
+
+  try {
+    const resultRef = dbRef(`games/${state.game}/result`);
+
+    const transaction = await runTransaction(
+      resultRef,
+      current => current ? undefined : result,
+      { applyLocally: false }
+    );
+
+    if (transaction.committed) {
+      await set(
+        dbRef(`games/${state.game}/info/status`),
+        "closed"
+      );
+
+      console.log("Partida finalizada automáticamente.");
+    }
+  } catch (e) {
+    console.error("Error al finalizar automáticamente:", e);
+  }
+}
+
+function showGameResult(result) {
+  state.gameOver = true;
+  state.planGamePlacingSquad = null;
+
+  if (state.map) state.map.getCanvas().style.cursor = "";
+
+  renderCaptainPlanGameControls();
+
+  if (state.watchId !== null) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
+  }
+
+  state.currentLocation = null;
+  state.placingEnemy = false;
+  state.placingOrder = false;
+
+  ["leave-btn", "enemy-mark-btn", "help-mark-btn"].forEach((id) => {
+    if ($(id)) $(id).disabled = true;
+  });
+
+  if (state.gameResultShown) return;
+  state.gameResultShown = true;
+
+  let winner;
+
+  if (result.winnerTeam === "draw") {
+    winner = "¡EMPATE!";
+  } else if (state.team === result.winnerTeam) {
+    winner = "¡HAS GANADO!";
+  } else if (state.team === "red" || state.team === "blue") {
+    winner = "¡HAS PERDIDO!";
+  } else {
+    winner = `¡GANA EL EQUIPO ${result.winnerTeam === "red" ? "Navy SEALs" : "Army Rangers"}!`;
+  }
+
+  $("game-result-title").textContent = winner;
+
+  const teamNames = {
+    red: "Navy SEALs",
+    blue: "Army Rangers"
+  };
+
+  const playersContainer = $("game-result-survivors");
+
+  if (playersContainer) {
+    playersContainer.innerHTML = ["red", "blue"].map(team => {
+      const players = result.players?.[team] || [];
+
+const playerRows = players.map(player => {
+  const dead = player.alive === false;
+  const isOwnPlayer = player.uid === state.uid;
+  const color = team === "red" ? "#ef4444" : "#2388d1";
+
+  const marker = dead
+  ? `<span class="result-player-marker result-player-dead">🪦</span>`
+  : `<span class="result-player-marker result-player-dead">🏅</span>`;
+
+  return `
+    <div class="result-player-row">
+      ${marker}
+<span class="result-player-name" style="${dead ? 'color:#ef4444;' : ''}">${esc(player.name || "Jugador")}</span>
+    </div>
+  `;
+}).join("");
+
+      return `
+        <section class="result-team">
+          <h3>${teamNames[team]}</h3>
+          ${playerRows || '<p>Sin jugadores</p>'}
+        </section>
+      `;
+    }).join("");
+  }
+
+  $("game-result-duration").textContent =
+    formatMatchDuration(result.durationMs);
+
+  const dialog = $("game-result-dialog");
+
+  if (dialog && !dialog.open) dialog.showModal();
+}
+function lastGpsStorageKey() {
+  return `squadmap-last-gps:${state.game}:${state.team}:${state.uid}`;
+}
+
+function pendingDeathStorageKey() {
+  return `squadmap-pending-death:${state.game}:${state.team}:${state.uid}`;
+}
+
+function getLastKnownGps() {
+  if (state.currentLocation && Number.isFinite(state.currentLocation.lat) && Number.isFinite(state.currentLocation.lng)) {
+    return state.currentLocation;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(lastGpsStorageKey()) || "null");
+    if (saved && Number.isFinite(Number(saved.lat)) && Number.isFinite(Number(saved.lng))) {
+      return { lat: Number(saved.lat), lng: Number(saved.lng), accuracy: Number(saved.accuracy), timestamp: Number(saved.timestamp) || 0 };
+    }
+  } catch {}
+  return null;
+}
+
+function applyLocalDeathState() {
+  state.dead = true;
+  let pending = null;
+  try { pending = JSON.parse(localStorage.getItem(pendingDeathStorageKey()) || "null"); } catch {}
+  removeMarker(`player-${state.uid}`);
+  if (pending && Number.isFinite(pending.lat) && Number.isFinite(pending.lng)) {
+    addOrUpdateMarker(`grave-${state.uid}`, {
+      lat: pending.lat,
+      lng: pending.lng,
+      team: state.team,
+      squad: squadFor(state.uid),
+      color: SQUAD_DARK_COLORS[squadFor(state.uid)] || SQUAD_DARK_COLORS.alfa,
+      kind: "grave",
+      name: state.name,
+    });
+  }
+  stopDeviceOrientation();
+  state.placingEnemy = false;
+  state.placingOrder = false;
+  state.planGamePlacingSquad = null;
+  if (state.map) state.map.getCanvas().style.cursor = "";
+  updateCaptainOrderControls();
+  renderCaptainPlanGameControls();
+  if (state.watchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
+  }
+  $("player-label").textContent = `${state.name} · MUERTO`;
+  $("gps-status").textContent = "Estás muerto";
+  $("leave-btn").textContent = "Muerto ✓";
+  $("leave-btn").classList.add("death-confirmed");
+  $("leave-btn").disabled = true;
+  $("enemy-mark-btn").disabled = true;
+  $("help-mark-btn").disabled = true;
+}
+
+async function syncPendingDeathPayload(game, team, uid, pending) {
+  const playerUpdate = {
+    dead: true,
+    deadAt: pending.deadAt,
+    survivalMs: pending.survivalMs,
+    online: false,
+    lastSeen: serverTimestamp(),
+  };
+  if (Number.isFinite(pending.lat) && Number.isFinite(pending.lng)) {
+    playerUpdate.lat = pending.lat;
+    playerUpdate.lng = pending.lng;
+    playerUpdate.deathLat = pending.lat;
+    playerUpdate.deathLng = pending.lng;
+  }
+  await update(dbRef(`games/${game}/teamPlayers/${team}/${uid}`), playerUpdate);
+  await update(dbRef(`games/${game}/teamStatus/${team}/${uid}`), {
+    alive: false,
+    deadAt: pending.deadAt,
+    survivalMs: pending.survivalMs,
+  });
+}
+
+async function flushPendingDeath() {
+  if (!state.game || !state.team || !state.uid || !state.started) return false;
+  let pending;
+  try { pending = JSON.parse(localStorage.getItem(pendingDeathStorageKey()) || "null"); } catch { return false; }
+  if (!pending) return false;
+  try {
+    await syncPendingDeathPayload(state.game, state.team, state.uid, pending);
+    localStorage.removeItem(pendingDeathStorageKey());
+    toast("Eliminación sincronizada con la partida.");
+    return true;
+  } catch (error) {
+    console.warn("Muerte pendiente de sincronización:", error);
+    return false;
+  }
+}
+
+async function flushAllPendingDeaths() {
+  if (!navigator.onLine || !state.uid) return;
+  const prefix = "squadmap-pending-death:";
+  const keys = [];
+  try {
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (key && key.startsWith(prefix)) keys.push(key);
+    }
+  } catch { return; }
+  for (const key of keys) {
+    try {
+      const pending = JSON.parse(localStorage.getItem(key) || "null");
+      if (!pending || pending.uid !== state.uid || !pending.game || !pending.team) continue;
+      await syncPendingDeathPayload(pending.game, pending.team, pending.uid, pending);
+      localStorage.removeItem(key);
+    } catch (error) {
+      console.warn("No se pudo sincronizar una eliminación pendiente:", error);
+    }
+  }
+}
+
+window.addEventListener("online", () => {
+  flushAllPendingDeaths();
+});
+
+async function confirmDeath() {
+  if (!state.game || !state.started || !state.uid || state.dead) return;
+  const confirmed = await askDeathConfirmation();
+  if (!confirmed) return;
+
+  const now = Date.now();
+  const lastGps = getLastKnownGps();
+  const pending = {
+    game: state.game,
+    team: state.team,
+    uid: state.uid,
+    deadAt: now,
+    survivalMs: Math.max(0, now - (state.gameStartedAt || now)),
+  };
+  if (lastGps && Number.isFinite(lastGps.lat) && Number.isFinite(lastGps.lng)) {
+    pending.lat = lastGps.lat;
+    pending.lng = lastGps.lng;
+  }
+  try {
+    localStorage.setItem(pendingDeathStorageKey(), JSON.stringify(pending));
+  } catch (error) {
+    console.warn("No se pudo guardar la eliminación localmente:", error);
+  }
+
+  applyLocalDeathState();
+  state.currentLocation = null;
+  if (navigator.onLine) {
+    const synced = await flushPendingDeath();
+    toast(synced ? "Has quedado eliminado." : "Eliminación registrada localmente; pendiente de sincronización.");
+  } else {
+    toast("Eliminación registrada sin conexión; se sincronizará al recuperar internet.");
+  }
+}
+
+async function leaveGame(silent = false) {
+  stopDeviceOrientation();
+  const game = state.game;
+  const team = state.team;
+  const uid = state.uid;
+  const wasStarted = state.started;
+
+  if (state.watchId !== null) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
+  }
+
+  unsub(state.lobbyUnsubs);
+unsub(state.gameUnsubs);
+
+if (state.planUnsub) {
+  state.planUnsub();
+  state.planUnsub = null;
+}
+
+destroyPlanningMap();
+state.planGameEditing = false;
+state.planGamePlacingSquad = null;
+state.planGameToolsVisible = false;
+state.planGamePendingPointSquad = null;
+clearTimeout(state.planLongPressTimer);
+state.planLongPressTimer = null;
+state.captainPlans = {};
+  if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
+  if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
+  state.startCountdownInterval = null;
+  state.startCountdownTimer = null;
+  state.startCountdownEndsAt = 0;
+
+  if (squadUnsub) {
+    squadUnsub();
+    squadUnsub = null;
+  }
+
+  // Desconectar al jugador del mapa.
+  if (game && wasStarted && uid) {
+    const playerRef = dbRef(
+      `games/${game}/teamPlayers/${team}/${uid}`
+    );
+
+    try {
+      await onDisconnect(playerRef).cancel();
+      await update(playerRef, {
+        online: false,
+        lastSeen: serverTimestamp()
+      });
+    } catch (e) {
+      console.warn("No se pudo actualizar la presencia:", e);
+    }
+  }
+
+  // Liberar la reserva para poder entrar en otra partida.
+  if (game && uid) {
+    try {
+      const reservationRef = dbRef(`playerCurrentGame/${uid}`);
+      const reservationSnap = await get(reservationRef);
+
+      if (reservationSnap.val() === game) {
+        await set(reservationRef, null);
+      }
+    } catch (e) {
+      console.error("No se pudo liberar la reserva:", e);
+      toast("No se pudo liberar tu reserva. Contacta con el administrador.");
+    }
+  }
+
+  state.game = "";
+  state.team = "";
+  state.adminInLobby = false;
+  state.adminJoinedTeam = "";
+  state.started = false;
+  state.dead = false;
+  state.currentLocation = null;
+  state.mapClick = null;
+  state.placingEnemy = false;
+  state.placingOrder = false;
+  state.gameClosing = false;
+
+  for (const id of [...state.markers.keys()]) {
+    removeMarker(id);
+  }
+
+  if (!silent) {
+    showOnly("setup-panel");
+    toast("Has salido de la partida.");
+  }
+}
+
+async function adminLogin() {
+  try {
+    const a = await signInAdmin(
+      $("admin-email").value.trim(),
+      $("admin-password").value,
+    );
+    if (a.uid !== ADMIN_UID) {
+      await signOutCurrentUser();
+      throw Error("No autorizado.");
+    }
+    clearPlayerSession();
+    state.uid = a.uid;
+    state.email = a.email;
+    const adminProfile = await get(dbRef(`profiles/${a.uid}`));
+    state.name = adminProfile.val()?.nickname || adminProfile.val()?.name || a.user?.displayName || a.email?.split("@")[0] || "Administrador";
+    $("admin-identity").textContent = a.email;
+    showOnly("admin-panel");
+    loadAdmin();
+  } catch (e) {
+    $("admin-login-error").textContent = e.message;
+  }
+}
+
+async function loadAdminGames(preferredGame = undefined) {
+  const select = $("admin-game-code");
+  const status = $("admin-game-list-status");
+
+  if (!select) return;
+
+  const previous = preferredGame === undefined
+    ? select.value
+    : preferredGame;
+
+  select.disabled = true;
+  status.textContent = "Cargando partidas...";
+
+  try {
+    // Lectura puntual: no mantiene una suscripción permanente.
+    const snapshot = await get(dbRef("games"));
+    const games = snapshot.val() || {};
+
+    const available = Object.entries(games)
+      .filter(([, item]) =>
+        item?.info && item.info.status !== "closed"
+      )
+      .sort((a, b) =>
+        Number(b[1].info.createdAt || 0) -
+        Number(a[1].info.createdAt || 0)
+      );
+
+    select.innerHTML = `
+      <option value="" disabled hidden selected>Selecciona una partida...</option>
+      ${available.map(([id, item]) => {
+        const gameCode = item.info.code || id;
+        const gameStatus = item.info.status === "active"
+          ? "En curso"
+          : item.info.status === "waiting"
+            ? "En espera"
+            : item.info.status || "Sin estado";
+
+        return `
+          <option value="${esc(id)}">
+            ${esc(gameCode)} · ${esc(gameStatus)}
+          </option>
+        `;
+      }).join("")}
+    `;
+
+    if (available.some(([id]) => id === previous)) {
+      select.value = previous;
+    }
+
+    select.disabled = available.length === 0;
+
+    status.textContent = available.length
+      ? `${available.length} partidas disponibles.`
+      : "No hay partidas sin finalizar.";
+
+    if (select.value !== state.adminGame) watchAdminGame();
+
+  } catch (error) {
+    console.error("Error cargando partidas:", error);
+    select.innerHTML = `
+      <option value="">Error al cargar las partidas</option>
+    `;
+    status.textContent = error.message;
+  } finally {
+    select.disabled = !select.options.length ||
+      select.options.length === 1 && !select.value;
+  }
+}
+// Perfiles anteriores al sistema de créditos: reciben el saldo inicial.
+async function assignMissingCredits() {
+  try {
+    const profiles = (await get(dbRef("profiles"))).val() || {};
+    await Promise.all(
+      Object.entries(profiles)
+        .filter(([, p]) => typeof p.credits !== "number")
+        .map(([uid]) => set(dbRef(`profiles/${uid}/credits`), INITIAL_CREDITS)),
+    );
+  } catch (e) {
+    toast(`No se pudieron asignar los créditos: ${e.message}`);
+  }
+}
+function loadAdmin() {
+  assignMissingCredits();
+  unsub(state.adminUnsubs);
+  state.adminUnsubs.push(
+    onValue(
+      dbRef("registrationRequests"),
+      (s) => renderRequests(s.val() || {}),
+      (e) => ($("requests-list").textContent = e.message),
+    ),
+  );
+  loadAdminGames();
+}
+function renderRequests(items) {
+  const entries = Object.entries(items).filter(
+    ([, v]) => v?.status === "pending",
+  );
+  $("requests-list").innerHTML = entries.length
+    ? entries
+        .map(
+          ([uid, r]) =>
+            `<div class="admin-list-item"><strong>${esc(r.email || "Solicitud antigua")}</strong><small>UID ${esc(uid.slice(0, 12))}…</small><label>Nombre de guerra<input data-nick="${esc(uid)}" maxlength="24" placeholder="Ej. Ruben Afonso"/></label><button class="primary" data-approve="${esc(uid)}">Aprobar</button><button class="quiet" data-reject="${esc(uid)}">Rechazar</button></div>`,
+        )
+        .join("")
+    : "No hay solicitudes pendientes.";
+  $("requests-list")
+    .querySelectorAll("[data-approve]")
+    .forEach((b) =>
+      b.addEventListener("click", () =>
+        approvePlayer(b.dataset.approve, items[b.dataset.approve]),
+      ),
+    );
+  $("requests-list")
+    .querySelectorAll("[data-reject]")
+    .forEach((b) =>
+      b.addEventListener("click", async () => {
+        try {
+          await remove(dbRef(`registrationRequests/${b.dataset.reject}`));
+          toast("Solicitud rechazada.");
+        } catch (e) {
+          toast(e.message);
+        }
+      }),
+    );
+}
+async function approvePlayer(uid, r) {
+  const nickname = $("requests-list")
+    .querySelector(`[data-nick="${uid}"]`)
+    .value.trim();
+  if (nickname.length < 2 || nickname.length > 24 || !validEmail(r.email)) {
+    toast("Comprueba nombre de guerra y correo.");
+    return;
+  }
+  try {
+    const old = await get(dbRef(`profiles/${uid}`));
+    if (old.exists()) throw Error("El perfil ya existe.");
+    await set(dbRef(`profiles/${uid}`), {
+      email: r.email.toLowerCase(),
+      nickname,
+      active: true,
+      credits: INITIAL_CREDITS,
+      createdAt: serverTimestamp(),
+      approvedBy: state.uid,
+    });
+    await remove(dbRef(`registrationRequests/${uid}`));
+    toast(`${nickname} aprobado.`);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+function renderProfiles(items) {
+  $("players-list").innerHTML =
+    Object.entries(items)
+      .map(
+        ([uid, p]) =>
+          `<div class="admin-list-item"><strong>${esc(p.nickname)}</strong> <small>${esc(p.email || "Sin correo")} · ${p.active ? "Activo" : "Desactivado"}</small><button class="quiet" data-toggle="${esc(uid)}">${p.active ? "Desactivar" : "Reactivar"}</button></div>`,
+      )
+      .join("") || "No hay jugadores.";
+  $("players-list")
+    .querySelectorAll("[data-toggle]")
+    .forEach((b) =>
+      b.addEventListener("click", async () => {
+        const uid = b.dataset.toggle;
+        try {
+          await update(dbRef(`profiles/${uid}`), {
+            active: !items[uid].active,
+          });
+          toast("Estado actualizado.");
+        } catch (e) {
+          toast(e.message);
+        }
+      }),
+    );
+}
+async function createGame() {
+  const g = code($("new-game-code").value);
+  if (!g) {
+    $("create-game-status").textContent = "Código obligatorio.";
+    return;
+  }
+  try {
+    const old = await get(dbRef(`games/${g}/info`));
+    if (old.exists()) throw Error("El código ya existe.");
+    await update(dbRef(`games/${g}/info`), {
+      code: g,
+      status: "waiting",
+      createdAt: serverTimestamp(),
+      createdBy: state.uid,
+    });
+    $("create-game-status").textContent = `Sala ${g} creada.`;
+await loadAdminGames(g);
+await watchAdminGame();
+  } catch (e) {
+    $("create-game-status").textContent = e.message;
+  }
+}
+async function watchAdminGame() {
+  const g = code($("admin-game-code").value);
+  unsub(state.adminGameUnsubs);
+  state.adminGame = g;
+  state.adminInLobby = false;
+  state.adminJoinedTeam = "";
+  state.adminLobby = {};
+  state.adminCaptains = {};
+  state.adminGameStatus = "";
+  $("admin-captains").innerHTML = "";
+  $("admin-game-status").textContent = "";
+  $("close-game-btn").classList.add("hidden");
+  renderAdminGame();
+  if (!g) return;
+  try {
+    const info = await get(dbRef(`games/${g}/info`));
+    if (state.adminGame !== g) return;
+    if (!info.exists()) throw Error("Partida inexistente.");
+    state.adminGameUnsubs.push(
+      onValue(dbRef(`games/${g}/lobby`), (s) => {
+        state.adminLobby = s.val() || {};
+        renderAdminGame();
+      }),
+    );
+    state.adminGameUnsubs.push(
+      onValue(dbRef(`games/${g}/captains`), (s) => {
+        state.adminCaptains = s.val() || {};
+        renderAdminGame();
+      }),
+    );
+    state.adminGameUnsubs.push(
+      onValue(dbRef(`games/${g}/info`), (s) => {
+
+  const status = s.val()?.status;
+  state.adminGameStatus = status || "";
+
+$("close-game-btn").classList.toggle(
+"hidden",
+status !== "active" && status !== "waiting"
+);
+renderAdminGame();
+
+}),
+    );
+  } catch (e) {
+    $("admin-game-status").textContent = e.message;
+  }
+}
+function renderAdminGame() {
+  // Los equipos solo se muestran mientras todavía se pueden editar.
+  const editable = !!state.adminGame && !state.adminInLobby &&
+    state.adminGameStatus === "waiting";
+  if (editable) {
+    renderTeams("admin-lobby", state.adminLobby, state.adminCaptains, true);
+  } else {
+    $("admin-lobby").innerHTML = "";
+  }
+  updateAdminAccess();
+}
+function updateAdminAccess() {
+  const g = state.adminGame;
+  const joined = !!state.adminLobby?.[state.uid];
+  const bothCaptains = !!state.adminCaptains?.red && !!state.adminCaptains?.blue;
+  const status = $("admin-game-status");
+  const choose = $("admin-join-team");
+  const access = $("admin-enter-lobby-btn");
+  if (choose) choose.classList.toggle("hidden",
+    joined || state.adminInLobby || state.adminGameStatus !== "waiting");
+  if (access) {
+    access.classList.toggle("hidden", !g || !bothCaptains || state.adminInLobby);
+    access.disabled = joined && !state.adminLobby[state.uid]?.team;
+    access.textContent = joined ? "Acceder a sala de espera como jugador" : "Acceder a sala de espera";
+  }
+  if (status && g && state.adminGameStatus === "active") {
+    status.textContent = `Partida ${g}: en curso`;
+  } else if (status && g && state.adminGameStatus === "waiting" && !state.adminInLobby) {
+    status.textContent = `Partida ${g}: ${bothCaptains ? "ambos capitanes asignados" : "faltan capitanes"}` +
+      (joined ? " · Has elegido equipo para participar." : " · Puedes participar o permanecer como administrador.");
+  }
+}
+async function chooseAdminTeam(team) {
+  const g = state.adminGame;
+  if (!g || state.adminInLobby) return;
+  try {
+    const info = await get(dbRef(`games/${g}/info`));
+    if (info.val()?.status !== "waiting") throw Error("La partida ya no está en espera.");
+    await reserveGame(state.uid, g);
+    await set(dbRef(`games/${g}/lobby/${state.uid}`), {
+      name: state.name || "Administrador", team, joinedAt: serverTimestamp(),
+    });
+    state.adminJoinedTeam = team;
+    toast(`Te has inscrito en ${team === "red" ? "Navy SEALs" : "Army Rangers"}.`);
+  } catch (e) { toast(e.message); }
+}
+async function enterAdminLobby() {
+  const g = state.adminGame;
+  if (!g || state.adminInLobby) return;
+  if (!state.adminCaptains?.red || !state.adminCaptains?.blue) {
+    toast("Asigna primero un capitán a cada equipo.");
+    return;
+  }
+  const own = state.adminLobby?.[state.uid];
+  state.game = g;
+  state.team = own?.team || "";
+  state.adminInLobby = true;
+  unsub(state.adminGameUnsubs);
+  state.adminGameUnsubs = [];
+  enterLobby();
+}
+async function switchTeam(uid, oldTeam) {
+  if (state.adminInLobby) return toast("Ya has entrado en la sala como jugador; no puedes administrar esta partida.");
+  const g = state.adminGame,
+    next = oldTeam === "red" ? "blue" : "red";
+  try {
+    const info = await get(dbRef(`games/${g}/info`));
+    if (info.val()?.status !== "waiting")
+      throw Error("Solo se cambia equipo en espera.");
+    if (state.adminCaptains[oldTeam] === uid)
+      await remove(dbRef(`games/${g}/captains/${oldTeam}`));
+    await update(dbRef(`games/${g}/lobby/${uid}`), { team: next });
+    for (const squad of ["red", "blue"])
+      await remove(dbRef(`games/${g}/squads/${squad}/${uid}`));
+    toast("Equipo cambiado.");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+async function assignCaptain(uid, team) {
+  if (state.adminInLobby) return toast("Ya has entrado en la sala como jugador; no puedes administrar esta partida.");
+  try {
+    const g = state.adminGame,
+      info = await get(dbRef(`games/${g}/info`));
+    if (info.val()?.status !== "waiting")
+      throw Error("Solo se asignan capitanes en espera.");
+    await set(dbRef(`games/${g}/captains/${team}`), uid);
+    toast("Capitán asignado.");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+/* ============================================================
+   FINALIZAR PARTIDA Y LIBERAR JUGADORES
+============================================================ */
+
+
+async function closeAdminGame() {
+  const game = state.adminGame;
+
+  if (!game) {
+    toast("Selecciona una partida.");
+    return;
+  }
+
+  const confirmed = confirm(
+    `¿Finalizar definitivamente la partida ${game}?\n\n` +
+    "Todos los jugadores saldrán del mapa y podrán entrar en otra partida."
+  );
+
+  if (!confirmed) return;
+
+  const button = $("close-game-btn");
+  button.disabled = true;
+
+  try {
+    const infoSnap = await get(
+      dbRef(`games/${game}/info`)
+    );
+
+    if (!infoSnap.exists()) {
+      throw new Error("La partida no existe.");
+    }
+
+    if (infoSnap.val().status === "closed") {
+      throw new Error("La partida ya está finalizada.");
+    }
+
+    const lobbySnap = await get(
+      dbRef(`games/${game}/lobby`)
+    );
+
+    const players = lobbySnap.val() || {};
+
+    const changes = {
+      [`games/${game}/info/status`]: "closed"
+    };
+
+    // Liberar las reservas de los jugadores
+    for (const uid of Object.keys(players)) {
+      const reservation = await get(
+        dbRef(`playerCurrentGame/${uid}`)
+      );
+
+      if (reservation.val() === game) {
+        changes[`playerCurrentGame/${uid}`] = null;
+      }
+    }
+
+    // Aplicar todos los cambios
+    await update(dbRef(), changes);
+
+    toast("Partida finalizada. Todos los jugadores liberados.");
+
+    await loadAdminGames("");
+await watchAdminGame();
+
+  } catch (e) {
+    console.error("Error finalizando partida:", e);
+    toast(e.message);
+
+  } finally {
+    button.disabled = false;
+  }
+}
+
+
+
+
+
+async function startAdminGame() {
+  toast("El inicio corresponde exclusivamente a las confirmaciones de ambos capitanes.");
+}
+
+makeMap();
+$("register-btn").addEventListener("click", registerPlayer);
+$("show-register-btn").addEventListener("click", () =>
+  showOnly("register-panel"),
+);
+$("back-from-register-btn").addEventListener("click", () =>
+  showOnly("setup-panel"),
+);
+$("player-login-btn").addEventListener("click", playerLogin);
+$("player-password").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") playerLogin();
+});
+$("player-logout-btn").addEventListener("click", logout);
+async function sendPasswordReset() {
+  const email = $("forgot-email").value.trim().toLowerCase();
+  const status = $("forgot-status");
+  const button = $("forgot-confirm-btn");
+
+  status.textContent = "";
+
+  if (!validEmail(email)) {
+    status.textContent = "Introduce un correo electrónico válido.";
+    return;
+  }
+
+  button.disabled = true;
+  status.textContent = "Enviando correo de recuperación...";
+
+  try {
+    await resetPassword(email);
+
+    status.textContent =
+      "Solicitud procesada. Si la cuenta existe, recibirás un correo con las instrucciones para recuperar tu contraseña. Revisa también Spam.";
+
+  } catch (e) {
+    console.error("Error recuperando contraseña:", e);
+
+    const messages = {
+      "auth/invalid-email": "El correo electrónico no es válido.",
+      "auth/user-not-found": "No se ha encontrado esa cuenta.",
+      "auth/too-many-requests": "Demasiados intentos. Espera unos minutos.",
+      "auth/network-request-failed": "Error de conexión. Comprueba Internet.",
+      "auth/unauthorized-domain": "El dominio de la aplicación no está autorizado en Firebase."
+    };
+
+    status.textContent =
+      messages[e.code] ||
+      `No se pudo enviar el correo: ${e.message}`;
+  } finally {
+    button.disabled = false;
+  }
+}
+$("forgot-password-btn").addEventListener("click", () => {
+  $("forgot-email").value = $("player-email").value.trim();
+  $("forgot-status").textContent = "";
+  showOnly("forgot-panel");
+});
+$("forgot-confirm-btn").addEventListener("click", sendPasswordReset);
+$("forgot-email").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !$("forgot-confirm-btn").disabled) sendPasswordReset();
+});
+$("back-from-forgot-btn").addEventListener("click", () =>
+  showOnly("setup-panel"),
+);
+$("change-password-btn").addEventListener("click", () =>
+  showOnly("password-panel"),
+);
+$("save-password-btn").addEventListener("click", savePassword);
+$("back-from-password-btn").addEventListener("click", () =>
+  showOnly("setup-panel"),
+);
+$("join-btn").addEventListener("click", joinGame);
+
+/* Menú de jugador */
+let soloPlan = null;
+
+async function openStats() {
+  const uid = state.uid;
+  const status = $("stats-status");
+  const list = $("stats-list");
+  showOnly("stats-panel");
+  status.textContent = "Cargando estadísticas…";
+  list.innerHTML = "";
+  try {
+    const s = await loadPlayerStats(uid);
+    if (state.uid !== uid) return;
+    status.textContent = s.played
+      ? "Partidas con resultado registradas en tu cuenta."
+      : "Todavía no hay partidas con resultado registradas.";
+    list.innerHTML = [
+      ["Partidas jugadas", s.played],
+      ["Victorias", s.wins],
+      ["Derrotas", s.losses],
+      ["Empates", s.draws],
+      ["Terminadas con vida", s.survived],
+      ["Eliminado", s.eliminated],
+      ["Duración total de las partidas", formatMatchDuration(s.durationMs)],
+    ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+  } catch (e) {
+    console.error("Error cargando estadísticas:", e);
+    status.textContent = "No se pudieron cargar las estadísticas. Comprueba la conexión.";
+  }
+}
+
+function openSoloPlan() {
+  showOnly("soloplan-panel");
+  soloPlan ??= createSoloPlan({
+    maplibregl, FIELD, toast,
+    squads: PLAN_SQUADS,
+    squadName,
+    actions: TACTICAL_ACTIONS,
+    getPoints: getCaptainPlanPoints,
+    addPlanLayers: addCaptainPlanLayers,
+    buildFeatures: buildCaptainPlanFeatures,
+    orderLayers: applyFieldLayerOrder,
+    actionSvg: tacticalActionSvg,
+  });
+  soloPlan.open(state.uid);
+}
+
+$("menu-join-btn").addEventListener("click", () => showOnly("join-panel"));
+$("menu-stats-btn").addEventListener("click", openStats);
+$("menu-plan-btn").addEventListener("click", openSoloPlan);
+$("download-plan-btn").addEventListener("click", () => soloPlan?.download());
+for (const id of ["back-from-join-btn", "back-from-stats-btn", "back-from-soloplan-btn"]) {
+  $(id).addEventListener("click", () => showOnly("setup-panel"));
+}
+$("choose-red-btn").addEventListener("click", () => chooseTeam("red"));
+$("choose-blue-btn").addEventListener("click", () => chooseTeam("blue"));
+$("back-from-team-btn").addEventListener("click", () => {
+  state.game = "";
+  showOnly("setup-panel");
+});
+$("leave-lobby-btn").addEventListener("click", () => leaveGame());
+$("open-squads-screen-btn").addEventListener("click", () => showLobbyScreen("squads"));
+$("open-plan-screen-btn").addEventListener("click", () => showLobbyScreen("plan"));
+$("back-from-squads-screen-btn").addEventListener("click", () => showLobbyScreen("home"));
+$("back-from-plan-screen-btn").addEventListener("click", () => {
+  // Volver a la pantalla principal no modifica ni elimina el plan táctico.
+  showLobbyScreen("home");
+});
+$("leave-btn").addEventListener("click", confirmDeath);
+$("game-result-close").addEventListener("click", () => $("game-result-dialog").close());
+$("show-admin-btn").addEventListener("click", () =>
+  showOnly("admin-login-panel"),
+);
+$("back-to-player-btn").addEventListener("click", () =>
+  showOnly("setup-panel"),
+);
+$("admin-login-btn").addEventListener("click", adminLogin);
+$("admin-password").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") adminLogin();
+});
+$("admin-logout-btn").addEventListener("click", logout);
+$("create-game-btn").addEventListener("click", createGame);
+$("admin-game-code").addEventListener("change", () => {
+  if (!$("admin-game-code").value) return;
+
+  watchAdminGame();
+});
+$("admin-refresh-games-btn").addEventListener(
+  "click",
+  () => loadAdminGames()
+);
+$("admin-join-red-btn").addEventListener("click", () => chooseAdminTeam("red"));
+$("admin-join-blue-btn").addEventListener("click", () => chooseAdminTeam("blue"));
+$("admin-enter-lobby-btn").addEventListener("click", enterAdminLobby);
+$("captain-confirm-start-btn").addEventListener("click", confirmCaptainStart);
+// Los controles Alfa/Beta/Charlie de la partida ahora gestionan el progreso de captainPlans.
+$("enemy-mark-btn").addEventListener("click", armEnemyMark);
+$("help-mark-btn").addEventListener("click", markHelp);
+$("locate-btn").addEventListener("click", () => {
+  state.mapFollowing = false;
+  if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
+  state.mapFollowResumeTimer = null;
+  state.placingEnemy = false;
+  state.placingOrder = false;
+  startDeviceOrientation();
+  selectUniqueButton("locate-btn");
+
+  if (state.currentLocation) {
+    state.map.flyTo({
+      center: [state.currentLocation.lng, state.currentLocation.lat],
+      zoom: 18,
+    });
+  } else {
+    toast("Esperando GPS.");
+  }
+});
+if ("serviceWorker" in navigator)
+  window.addEventListener("load", () =>
+    navigator.serviceWorker.register("./service-worker.js").catch(() => {}),
+  );
+
+$("close-game-btn").addEventListener(
+  "click",
+  closeAdminGame
+);
+/* ============================================================
+   RECUPERAR PARTIDA ACTUAL
+============================================================ */
+
+async function restoreCurrentGame() {
+
+  if (!state.uid || state.uid === ADMIN_UID) {
+    return;
+  }
+
+  const game = await getCurrentGame(state.uid);
+
+  if (!game) {
+    showOnly("setup-panel");
+    return;
+  }
+
+  const infoSnap = await get(
+    dbRef(`games/${game}/info`)
+  );
+
+  if (!infoSnap.exists()) {
+    showOnly("setup-panel");
+    return;
+  }
+
+  const status = infoSnap.val().status;
+
+  if (status === "closed") {
+    showOnly("setup-panel");
+    return;
+  }
+
+  const playerSnap = await get(
+    dbRef(`games/${game}/lobby/${state.uid}`)
+  );
+
+  if (!playerSnap.exists()) {
+    showOnly("setup-panel");
+    return;
+  }
+
+  state.game = game;
+  state.team = playerSnap.val().team;
+
+  if (status === "waiting") {
+
+    enterLobby();
+
+  } else if (status === "active") {
+
+    state.started = true;
+    if (state.planUnsub) {
+  state.planUnsub();
+  state.planUnsub = null;
+}
+
+destroyPlanningMap();
+updateGameCaptainPlanRoute();
+
+    await startGame();
+
+  } else {
+
+    showOnly("setup-panel");
+
+  }
+}
+restoreSession();

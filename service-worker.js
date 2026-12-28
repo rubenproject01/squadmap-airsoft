@@ -1,4 +1,4 @@
-const CACHE = "squadmap-shell-v15-escuadrones";
+const CACHE = "squadmap-shell-v16-nombres";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest"];
 
 self.addEventListener("install", event => {
