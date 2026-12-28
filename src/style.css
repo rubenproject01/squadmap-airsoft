@@ -925,7 +925,10 @@ body {
   margin: 0;
 }
 
-/* Igualar y reducir el tamaño de los marcadores de jugadores */
+
+
+/* Marcadores de jugadores: -15% respecto al marcador normal de 17px.
+   La estrella del jugador propio conserva el mismo diámetro exterior. */
 .player-marker,
 .own-player-marker {
   width: 14.45px !important;
@@ -933,6 +936,28 @@ body {
 }
 
 .own-player-marker {
-  font-size: 14.45px !important;
+  font-size: 10px !important;
   border-width: 1.7px !important;
+}
+
+.own-player-marker .own-player-symbol {
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* Brazalete del capitán del banner: -20% respecto al tamaño actual. */
+.captain-banner-status .captain-badge {
+  width: 14.4px !important;
+  height: 14.4px !important;
+  flex-basis: 14.4px !important;
+  font-size: 8.8px !important;
+  border-width: 1.6px !important;
+}
+
+@media (max-width: 520px) {
+  .captain-banner-status .captain-badge {
+    width: 16px !important;
+    height: 16px !important;
+    flex-basis: 16px !important;
+  }
 }
