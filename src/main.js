@@ -730,7 +730,7 @@ function renderTeams(target, players, captains, admin = false) {
         return `<div class="lobby-member"><div class="lobby-member-main">${squadIdentity}<strong class="lobby-member-name"${nameStyle}>${esc(player.name)}</strong>${captainBadge}${role && uid === roleUid ? `<span class="role-badge">${role.label}</span>` : ""}</div>${adminActions}</div>`;
       }).join("");
 
-      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"}${bombTeam === team ? ' <span title="Equipo atacante">💣</span>' : ""} <span class="count">${group.length}</span></h3>${members || '<p class="muted"></p>'}</section>`;
+      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"}${bombTeam === team ? ' <span title="Equipo atacante">☢️</span>' : ""} <span class="count">${group.length}</span></h3>${members || '<p class="muted"></p>'}</section>`;
     })
     .join("");
 
@@ -2667,7 +2667,7 @@ async function startMatch(game) {
       state.match.bomb = snap.val() || {};
       if (state.match.bomb.armed && !state.match.bomb.defused && !before?.armed) {
         siren();
-        toast("💣 ¡Bomba activada!");
+        toast("☢️ ¡Bomba activada!");
       }
       render();
       checkGameWinner().catch(console.error);
