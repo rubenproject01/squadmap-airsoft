@@ -24,12 +24,19 @@ function gpsAction({ config, position }, keys, seconds, verb, path) {
 }
 // Sin caracteres que se confunden (O/0, I/1).
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const newCode = () => [...crypto.getRandomValues(new Uint8Array(8))]
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))]
   .map((n) => ALPHABET[n % ALPHABET.length]).join("");
 
 // No distingue mayúsculas y admite guiones o espacios.
 export const normalizeCode = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-export const formatCode = (code) => `${code.slice(0, 4)}-${code.slice(4)}`;
+export const CODE_LENGTH = 6;
+export const formatCode = (code) => `${code.slice(0, 3)}-${code.slice(3)}`;
+// Quien organiza una partida con códigos los conoce: solo puede jugar atacando.
+export function lockedTeam(info, uid) {
+  return info?.mode === "Bomba" && info.modeConfig?.method !== "gps" && info.createdBy === uid
+    ? info.modeConfig.attackTeam
+    : null;
+}
 
 export default {
   name: "Bomba",

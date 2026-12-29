@@ -6,6 +6,12 @@ const unlock = () => {
   audio ??= new Context();
   if (audio.state === "suspended") audio.resume();
 };
+let voiceReady = false;
+window.addEventListener("pointerdown", () => {
+  if (voiceReady || !window.speechSynthesis) return;
+  voiceReady = true;
+  window.speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
+});
 window.addEventListener("pointerdown", unlock);
 
 export function beep(frequency = 880, seconds = 0.15, delay = 0) {
@@ -22,5 +28,16 @@ export function beep(frequency = 880, seconds = 0.15, delay = 0) {
 
 export function siren() {
   for (let i = 0; i < 12; i++) beep(i % 2 ? 660 : 990, 0.35, i * 0.4);
-  navigator.vibrate?.([600, 200, 600, 200, 600]);
+  navigator.vibrate?.([800, 200, 800, 200, 800, 200, 800]);
+}
+
+// Aviso de ruta nueva: pitido, nombre del escuadrón en voz alta y vibración.
+export function announce(word) {
+  navigator.vibrate?.([400, 150, 400]);
+  beep(1200, 0.2);
+  if (!window.speechSynthesis) return;
+  const voice = new SpeechSynthesisUtterance(word);
+  voice.lang = "en-US";
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(voice);
 }
