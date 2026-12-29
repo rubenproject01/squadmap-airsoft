@@ -1174,3 +1174,9 @@ dialog.game-result-dialog[open] {
     rgba(255, 45, 45, .8) 0%, rgba(255, 45, 45, .55) 35%,
     rgba(255, 45, 45, .25) 70%, rgba(255, 45, 45, 0) 100%);
 }
+
+.mode-zone.green {
+  background: radial-gradient(circle closest-side,
+    rgba(40, 205, 90, .8) 0%, rgba(40, 205, 90, .55) 35%,
+    rgba(40, 205, 90, .25) 70%, rgba(40, 205, 90, 0) 100%);
+}
