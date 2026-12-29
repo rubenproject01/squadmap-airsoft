@@ -1,3 +1,19 @@
+// Círculo difuminado con el alcance real (en metros) de una zona.
+export function zoneCircle(maplibregl, map, at, radius, point) {
+  const el = document.createElement("div");
+  el.className = `mode-zone${point.green ? " green" : ""}`;
+  el.textContent = point.text || "";
+  const resize = () => {
+    // Metros por píxel de MapLibre (teselas de 512 px) a esta latitud.
+    const mpp = 40075016.686 * Math.cos((at.lat * Math.PI) / 180) / (512 * 2 ** map.getZoom());
+    el.style.width = el.style.height = `${(2 * radius) / mpp}px`;
+  };
+  resize();
+  map.on("zoom", resize);
+  const marker = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
+  return { remove: () => { map.off("zoom", resize); marker.remove(); } };
+}
+
 // Formulario genérico de configuración de un modo: tiempo, radio y puntos en el mapa.
 export function createModeSetup({ maplibregl, box, toast }) {
   let map, mode, arena, active;
@@ -13,6 +29,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
   const q = (s) => box.querySelector(s);
   const time = q("[data-time] input");
   const radius = q("[data-radius] select");
+  radius.addEventListener("change", () => { if (activePoints().length) draw(); });
 
   const values = () => Object.fromEntries(
     [...box.querySelectorAll("[data-key]")].map((s) => [s.dataset.key, s.value]));
@@ -39,6 +56,10 @@ export function createModeSetup({ maplibregl, box, toast }) {
     markers = [];
     for (const p of activePoints()) {
       if (!points[p.key]) continue;
+      if (p.circle && visible(mode.radius)) {
+        markers.push(zoneCircle(maplibregl, map, points[p.key], Number(radius.value), p));
+        continue;
+      }
       const el = document.createElement("span");
       el.className = "mode-marker";
       el.textContent = p.icon;
