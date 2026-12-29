@@ -9,15 +9,15 @@ export function distanceM(a, b) {
 
 export default {
   name: "VIP",
-  description: "Un único jugador es el VIP. Su equipo debe llevarlo hasta el destino antes de que acabe el tiempo. " +
+  description: "Un único jugador es el VIP. Su equipo debe llevarlo hasta el destino y aguantar allí 30 segundos antes de que acabe el tiempo. " +
     "El rival gana si elimina al VIP o si se agota el tiempo. Eliminar a todo un equipo también da la victoria.",
 
   // Lo que se pide al crear la partida (lo dibuja modes/setup.js).
   duration: { default: 20, min: 1, max: 180 },
   radius: { default: 15, options: [10, 15, 25, 40] },
   points: [
-    { key: "start", label: "Inicio VIP", icon: "🚩" },
-    { key: "goal", label: "Destino", icon: "🏁" },
+    { key: "start", label: "Inicio VIP", icon: "🚩", text: "🚩", circle: true },
+    { key: "goal", label: "Destino", icon: "🏁", text: "🏁", circle: true, green: true },
   ],
   // Jugador especial que el organizador elige en el control de partida.
   role: { label: "VIP" },
@@ -25,6 +25,8 @@ export default {
   canStart({ role, lobby }) {
     return lobby?.[role] ? "" : "Falta elegir al VIP en el control de partida.";
   },
+  // Tiempo que el VIP debe seguir vivo dentro del destino.
+  holdSeconds: 30,
   // Solo el móvil del VIP decide si ha llegado, con un GPS razonablemente preciso.
   hasArrived({ uid, role, config, position }) {
     return uid === role && !!config?.goal &&
@@ -47,7 +49,7 @@ export default {
     return null;
   },
   objective({ uid, role, myTeam, roleTeam, roleName }) {
-    if (uid === role) return "Eres el VIP: llega a 🏁";
+    if (uid === role) return "Eres el VIP: llega a 🏁 y aguanta 30 s";
     return myTeam === roleTeam ? `Protege a ${roleName} (VIP)` : `Elimina a ${roleName} (VIP)`;
   },
 };
