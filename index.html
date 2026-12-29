@@ -286,6 +286,7 @@
 <section id="admin-control-section" class="admin-section">
   <h2>Control de partida</h2>
   <p id="admin-game-settings" class="hint"></p>
+  <p id="admin-game-codes" class="game-codes hidden"></p>
 
   <label id="admin-game-picker">Seleccionar partida
     <select id="admin-game-code">
@@ -409,6 +410,7 @@
         </div>
 
         <div id="mode-hud" class="mode-hud hidden"><span id="mode-objective"></span><span id="mode-timer"></span></div>
+        <button id="mode-action-btn" class="primary full-button mode-action hidden" type="button"></button>
         <div id="map" aria-label="Mapa de la partida"></div>
 
 
@@ -479,6 +481,14 @@
       Confirmar SOS
     </button>
   </div>
+</dialog>
+
+<dialog id="code-dialog" class="code-dialog">
+  <h3 id="code-dialog-title"></h3>
+  <div id="code-dialog-fields"></div>
+  <p id="code-dialog-status" class="admin-status" role="status"></p>
+  <button id="code-dialog-confirm" class="primary" type="button">Confirmar</button>
+  <button id="code-dialog-cancel" class="quiet" type="button">Volver</button>
 </dialog>
 
 <dialog id="game-result-dialog" class="game-result-dialog" aria-labelledby="game-result-title">
