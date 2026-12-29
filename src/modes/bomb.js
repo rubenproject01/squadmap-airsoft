@@ -57,6 +57,7 @@ export default {
   // Con GPS se marca al menos la zona A; las demás son opcionales.
   points: ZONES.map((name, i) => ({
     key: `zone${name}`, label: `Zona ${name}`, icon: `💣${name}`, optional: i > 0, when: { method: "gps" },
+    circle: true, // en el mapa se dibuja el alcance de la zona, no un icono
   })),
   // Códigos secretos: se crean con la partida y solo los ve quien la organiza.
   createSecrets(config) {
