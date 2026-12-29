@@ -103,6 +103,7 @@ const state = {
   startCountdownEndsAt: 0,
   startCountdownInterval: null,
   startCountdownTimer: null,
+  activating: false,
 markers: new Map(),
 markerExpiries: new Map(),
 offscreenLayer: null,
@@ -765,12 +766,22 @@ function enterLobby() {
   state.gameClosing = false;
   state.lobbySquadsChanged = false;
   state.lobbyPlanChanged = false;
+  // Nada de la partida anterior puede contar para esta.
+  state.lobby = {};
+  state.captains = {};
+  state.startConfirmations = {};
+  state.activating = false;
+  cancelCaptainCountdown();
   $("lobby-title").textContent = `Partida ${state.game}`;
   showOnly("lobby-panel");
   showLobbyScreen("home");
   if (state.team && state.uid !== ADMIN_UID) recordPlayedGame(state.uid, state.game);
   makePlanningMap();
   const g = state.game;
+  // Recupera la reserva si se perdió: sin ella no se puede cobrar el crédito.
+  if (state.team && state.uid !== ADMIN_UID) {
+    reserveGame(state.uid, g).catch((e) => console.warn("Reserva:", e));
+  }
   $("lobby-status").textContent = "";
   state.vip = null;
   state.lobbyUnsubs.push(
@@ -818,6 +829,7 @@ if (me && me.team !== state.team) {
         state.captains = s.val() || {};
         renderLobby();
         renderCaptainStartStatus();
+        maybeStartCaptainCountdown().catch((e) => toast(e.message));
       },
       (e) => {
         $("lobby-status").textContent = e.message;
@@ -832,9 +844,9 @@ if (me && me.team !== state.team) {
     }, (e) => toast(`Error leyendo confirmaciones: ${e.message}`)),
   );
   state.lobbyUnsubs.push(
-    onValue(dbRef(`games/${g}/startControl/countdown`), (s) => {
-      const countdown = s.val();
-      if (countdown?.endsAt) beginCaptainCountdown(Number(countdown.endsAt));
+    onValue(dbRef(`games/${g}/startControl/countdown`), () => {
+      // Solo se hace caso a la cuenta atrás si las confirmaciones siguen siendo válidas.
+      maybeStartCaptainCountdown().catch((e) => console.warn("Cuenta atrás:", e));
     }, (e) => toast(`Error leyendo cuenta atrás: ${e.message}`)),
   );
   state.lobbyUnsubs.push(
@@ -842,13 +854,10 @@ if (me && me.team !== state.team) {
       dbRef(`games/${g}/info`),
       (s) => {
         const status = s.val()?.status;
-        if (status === "active" && !state.started && state.adminInLobby && !state.team) {
-          $("lobby-status").textContent = "La partida ha comenzado. Has accedido como observador.";
-        } else if (status === "active" && !state.started) {
-          state.started = true;
-          startGame().catch((e) => {
-            $("lobby-status").textContent = e.message;
-          });
+        // Firebase avisa de nuestra propia escritura antes de que el servidor
+        // la acepte: mientras "activating" sea true, ese aviso no cuenta.
+        if (status === "active") {
+          if (!state.activating) handleGameActive();
         } else if (status === "closed") {
           leaveGame();
           toast("Partida cerrada.");
@@ -867,6 +876,18 @@ if (me && me.team !== state.team) {
     }
   }, 3000);
   state.lobbyUnsubs.push(() => clearInterval(startRetry));
+}
+function handleGameActive() {
+  if (state.started) return;
+  if (state.adminInLobby && !state.team) {
+    $("lobby-status").textContent = "La partida ha comenzado. Has accedido como observador.";
+    return;
+  }
+  state.started = true;
+  startGame().catch((e) => {
+    state.started = false;
+    $("lobby-status").textContent = e.message;
+  });
 }
 let squadUnsub = null;
 function subscribeSquads() {
@@ -1018,14 +1039,35 @@ async function startGame() {
   // Sin crédito cobrado no se entra en la partida.
   if (state.uid !== ADMIN_UID) {
     const { game, team, uid } = state;
-    await chargeGameCredits(game);
-    const paid = await get(dbRef(`creditCharges/${game}/${uid}`));
-    if (paid.val() !== true) {
-      // Fuera del recuento de vivos, para no bloquear el final de la partida.
-      await remove(dbRef(`games/${game}/teamStatus/${team}/${uid}`)).catch(() => {});
+    let paid = false;
+    for (let attempt = 1; attempt <= 4 && !paid; attempt++) {
+      if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, 1000));
+      await chargeGameCredits(game);
+      paid = (await get(dbRef(`creditCharges/${game}/${uid}`))).val() === true;
+    }
+    if (state.game !== game) return;
+    if (!paid) {
+      const credits = (await get(dbRef(`profiles/${uid}/credits`))).val();
+      if (!(credits >= 1)) {
+        // Fuera del recuento de vivos, para no bloquear el final de la partida.
+        await remove(dbRef(`games/${game}/teamStatus/${team}/${uid}`)).catch(() => {});
+        state.started = false;
+        await leaveGame();
+        toast(NO_CREDITS_MESSAGE);
+        return;
+      }
+      // Tiene saldo: el fallo es otro (red, permisos...). No se le expulsa.
       state.started = false;
-      await leaveGame();
-      toast(NO_CREDITS_MESSAGE);
+      // Al recargar la página aún no hay sala abierta.
+      if (!state.lobbyUnsubs.length) {
+        enterLobby();
+        return;
+      }
+      $("lobby-status").textContent =
+        "No se pudo registrar tu crédito. Reintentando… Si continúa, avisa al organizador.";
+      setTimeout(() => {
+        if (state.game === game && !state.started) handleGameActive();
+      }, 5000);
       return;
     }
   }
@@ -1350,8 +1392,8 @@ function renderCaptainStartStatus() {
   const status = $("captain-start-status");
   const button = $("captain-confirm-start-btn");
   if (!status || !button) return;
-  const red = state.startConfirmations?.red?.confirmed === true;
-  const blue = state.startConfirmations?.blue?.confirmed === true;
+  const red = isTeamConfirmed("red");
+  const blue = isTeamConfirmed("blue");
 status.innerHTML = `
   <div class="${red ? "confirmed" : "pending"}">
     Navy SEALs ${red ? "✓" : "pendiente confirmar"}
@@ -1363,7 +1405,7 @@ status.innerHTML = `
   const missing = startBlocker();
   if (missing) status.innerHTML += `<div class="pending">${esc(missing)}</div>`;
   const isCaptain = state.captains?.[state.team] === state.uid;
-  const confirmed = state.startConfirmations?.[state.team]?.confirmed === true;
+  const confirmed = isTeamConfirmed(state.team);
   button.classList.toggle("hidden", !isCaptain);
   button.classList.toggle("is-confirmed", confirmed && isCaptain);
   button.disabled = !isCaptain || confirmed;
@@ -1377,7 +1419,7 @@ async function confirmCaptainStart() {
     toast("Solo el capitán asignado puede confirmar el inicio.");
     return;
   }
-  if (state.startConfirmations?.[team]?.confirmed === true) return;
+  if (isTeamConfirmed(team)) return;
   const button = $("captain-confirm-start-btn");
   if (button) button.disabled = true;
   try {
@@ -1413,21 +1455,44 @@ async function confirmCaptainStart() {
   }
 }
 
+// Solo vale la confirmación del capitán actual: si se cambia de capitán
+// o de equipo, la confirmación antigua deja de contar.
+function isTeamConfirmed(team) {
+  const confirmation = state.startConfirmations?.[team];
+  const captain = state.captains?.[team];
+  return !!captain &&
+    confirmation?.confirmed === true &&
+    confirmation.uid === captain &&
+    state.lobby?.[captain]?.team === team;
+}
+
+function cancelCaptainCountdown() {
+  const running = state.startCountdownTimer || state.startCountdownInterval;
+  clearInterval(state.startCountdownInterval);
+  clearTimeout(state.startCountdownTimer);
+  state.startCountdownInterval = null;
+  state.startCountdownTimer = null;
+  state.startCountdownEndsAt = 0;
+  if (running) renderCaptainStartStatus();
+}
+
 function startBlocker() {
   return getMode(state.lobbyInfo?.mode).canStart?.({ role: state.vip, lobby: state.lobby }) || "";
 }
 async function maybeStartCaptainCountdown(attempt = 1) {
-  if (startBlocker()) return;
-  if (state.startConfirmations?.red?.confirmed !== true ||
-      state.startConfirmations?.blue?.confirmed !== true ||
-      !state.game) return;
+  if (!state.game || state.started || state.activating) return;
+  if (startBlocker() || !isTeamConfirmed("red") || !isTeamConfirmed("blue")) {
+    cancelCaptainCountdown();
+    return;
+  }
   const countdownRef = dbRef(`games/${state.game}/startControl/countdown`);
   const game = state.game;
   let result;
   try {
     result = await runTransaction(countdownRef, (current) => {
-      if (current) return;
       const now = serverNow();
+      // Se respeta la cuenta atrás en curso; una caducada se sustituye.
+      if (current && Number(current.endsAt) > now - 15000) return;
       return { endsAt: now + 5000, createdAt: now };
     }, { applyLocally: false });
   } catch (e) {
@@ -1443,7 +1508,7 @@ async function maybeStartCaptainCountdown(attempt = 1) {
 }
 
 function beginCaptainCountdown(endsAt) {
-  if (!Number.isFinite(endsAt) || state.started || state.gameOver) return;
+  if (!Number.isFinite(endsAt) || state.started || state.gameOver || state.activating) return;
   if (state.startCountdownEndsAt === endsAt && state.startCountdownTimer) return;
   if (state.startCountdownInterval) clearInterval(state.startCountdownInterval);
   if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
@@ -1464,15 +1529,26 @@ function beginCaptainCountdown(endsAt) {
   const game = state.game;
   const activate = async (attempt) => {
     state.startCountdownTimer = null;
-    if (state.started || state.game !== game) return;
+    if (state.started || state.activating || state.game !== game) return;
+    if (!isTeamConfirmed("red") || !isTeamConfirmed("blue")) return;
+    state.activating = true;
     try {
       await update(dbRef(`games/${game}/info`), {
         status: "active",
         startedAt: endsAt,
       });
+      // El servidor lo ha aceptado: ahora sí empieza la partida.
+      state.activating = false;
+      if (state.game === game) handleGameActive();
     } catch (e) {
+      state.activating = false;
+      if (state.game !== game || state.started) return;
+      // Puede que otro móvil la haya iniciado entretanto.
+      const server = await get(dbRef(`games/${game}/info/status`)).catch(() => null);
+      if (state.game !== game || state.started) return;
+      if (server?.val() === "active") return handleGameActive();
       // Reintentar: un pequeño desfase o un corte de red no debe bloquear la partida.
-      if (attempt < 10 && state.game === game && !state.started) {
+      if (attempt < 10) {
         state.startCountdownTimer = setTimeout(() => activate(attempt + 1), 1000);
       } else {
         toast(`No se pudo iniciar la partida: ${e.message}`);
@@ -4481,6 +4557,9 @@ state.captainPlans = {};
   state.startCountdownInterval = null;
   state.startCountdownTimer = null;
   state.startCountdownEndsAt = 0;
+  state.activating = false;
+  state.startConfirmations = {};
+  state.captains = {};
 
   if (squadUnsub) {
     squadUnsub();
