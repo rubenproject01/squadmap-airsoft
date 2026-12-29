@@ -1,8 +1,24 @@
-// Perimetro01.geojson
-export const FIELD = {
-  name: "RIBERA",
-  center: [13.2684159, 37.4785279],
-  polygon: [[13.269083052567382,37.478606691411414],[13.269114812824046,37.478372956885039],[13.269165652798637,37.478067987896658],[13.268269020219247,37.478129410403447],[13.26746544706528,37.478212526807503],[13.267394725613569,37.478328419955005],[13.267653799804608,37.478711820203685],[13.267662029534412,37.479000030469827],[13.268633893625415,37.478904127904322],[13.269049461621561,37.47886446304836],[13.269083013481129,37.478608385483575]],
-  marginMeters: 100
-};
+// Las arenas salen de public/Fields (ver vite.config.js).
+import ARENAS from "virtual:arenas";
 
+export { ARENAS };
+
+export const GAME_MODES = [
+  "Duelo de equipos",
+  "Capturar la bandera",
+  "Dominación",
+  "Bomba",
+  "VIP",
+  "CQB",
+  "Milsim",
+];
+
+// Arena en uso. Las partidas antiguas, sin arena guardada, usan la primera.
+export const FIELD = { ...ARENAS[0] };
+
+export function selectArena(id) {
+  const arena = ARENAS.find((a) => a.id === id) || ARENAS[0];
+  if (arena.id === FIELD.id) return false;
+  Object.assign(FIELD, arena);
+  return true;
+}

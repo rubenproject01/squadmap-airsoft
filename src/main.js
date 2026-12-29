@@ -2,7 +2,7 @@ document.getElementById("current-year").textContent =
   new Date().getFullYear();
 
 import maplibregl from "maplibre-gl";
-import { FIELD } from "./field.js";
+import { FIELD, ARENAS, GAME_MODES, selectArena } from "./field.js";
 import { createSoloPlan } from "./solo-plan.js";
 import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
 import {
@@ -618,6 +618,7 @@ async function joinGame() {
         }
       }
       state.team = me.val().team;
+      await applyGameSettings(state.game);
       enterLobby();
     } else if (info.val().status === "waiting") {
       await requireCredits();
@@ -644,6 +645,7 @@ async function chooseTeam(team) {
       joinedAt: serverTimestamp(),
     });
     state.team = team;
+    await applyGameSettings(state.game);
     enterLobby();
   } catch (e) {
     $("team-error").textContent = e.message;
@@ -2169,6 +2171,43 @@ const visibleSquads = isCaptain
   renderCaptainPlanGameControls();
 }
 
+function settingsLabel(info) {
+  const arena = ARENAS.find((a) => a.id === info?.arena) || ARENAS[0];
+  return `${arena.name} · ${info?.mode || GAME_MODES[0]}`;
+}
+function fieldOutline() {
+  return {
+    type: "Feature",
+    properties: {},
+    geometry: { type: "Polygon", coordinates: [[...FIELD.polygon, FIELD.polygon[0]]] },
+  };
+}
+// Cambia los mapas ya creados a otra arena.
+function useArena(id) {
+  if (!selectArena(id)) return;
+  destroyPlanningMap(); // se vuelve a crear con la arena nueva
+  const map = state.map;
+  if (!map) return;
+  // Si el mapa aún está cargando, su evento "load" ya usará la arena nueva.
+  if (map.getSource("field-outline")) {
+    map.getSource("field-outline").setData(fieldOutline());
+    map.getSource("field-entrances")?.setData(FIELD.entrances);
+    map.getSource("construccion")?.setData(FIELD.buildings);
+  }
+  map.jumpTo({ center: FIELD.center, zoom: 16 });
+}
+async function applyGameSettings(game) {
+  const info = (await get(dbRef(`games/${game}/info`))).val() || {};
+  useArena(info.arena);
+  $("lobby-settings").textContent = settingsLabel(info);
+}
+for (const [id, options] of [
+  ["new-game-arena", ARENAS.map((a) => [a.id, a.name])],
+  ["new-game-mode", GAME_MODES.map((mode) => [mode, mode])],
+]) {
+  $(id).replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+}
+
 function destroyPlanningMap() {
   if (state.planningMap) {
     state.planningMap.remove();
@@ -2248,7 +2287,7 @@ function makePlanningMap() {
 
     map.addSource("planning-entrances", {
       type: "geojson",
-      data: "./Fields/Entradas.geojson"
+      data: FIELD.entrances
     });
 
     map.addLayer({
@@ -2275,7 +2314,7 @@ function makePlanningMap() {
 
     map.addSource("planning-buildings", {
       type: "geojson",
-      data: "./Fields/Construccion.geojson"
+      data: FIELD.buildings
     });
 
     map.addLayer({
@@ -3341,7 +3380,7 @@ state.map.on("resize", updateOffscreenIndicators);
     // Capa GeoJSON: entradas del campo
     state.map.addSource("field-entrances", {
       type: "geojson",
-      data: "./Fields/Entradas.geojson",
+      data: FIELD.entrances,
     });
 
     state.map.addLayer({
@@ -3368,7 +3407,7 @@ state.map.on("resize", updateOffscreenIndicators);
     // Capa GeoJSON: construcciones
     state.map.addSource("construccion", {
       type: "geojson",
-      data: "./Fields/Construccion.geojson",
+      data: FIELD.buildings,
     });
 
     // Relleno de las construcciones
@@ -4453,6 +4492,8 @@ async function createGame() {
       [`games/${g}/info/status`]: "waiting",
       [`games/${g}/info/createdAt`]: serverTimestamp(),
       [`games/${g}/info/createdBy`]: state.uid,
+      [`games/${g}/info/arena`]: $("new-game-arena").value,
+      [`games/${g}/info/mode`]: $("new-game-mode").value,
     };
     // Las reglas impiden tener dos partidas abiertas a la vez.
     if (state.uid !== ADMIN_UID) changes[`organizerActiveGame/${state.uid}`] = g;
@@ -4475,12 +4516,14 @@ async function watchAdminGame() {
   state.adminGameStatus = "";
   $("admin-captains").innerHTML = "";
   $("admin-game-status").textContent = "";
+  $("admin-game-settings").textContent = "";
   $("close-game-btn").classList.add("hidden");
   renderAdminGame();
   if (!g) return;
   try {
     const info = await get(dbRef(`games/${g}/info`));
     if (state.adminGame !== g) return;
+    if (info.exists()) $("admin-game-settings").textContent = settingsLabel(info.val());
     if (!info.exists()) throw Error("Partida inexistente.");
     state.adminGameUnsubs.push(
       onValue(dbRef(`games/${g}/lobby`), (s) => {
@@ -4582,6 +4625,7 @@ async function enterAdminLobby() {
   state.adminInLobby = true;
   unsub(state.adminGameUnsubs);
   state.adminGameUnsubs = [];
+  await applyGameSettings(state.game);
   enterLobby();
 }
 async function switchTeam(uid, oldTeam) {
@@ -4807,6 +4851,7 @@ async function openStats() {
 
 function openSoloPlan() {
   showOnly("soloplan-panel");
+  useArena(); // el plan individual usa la primera arena
   soloPlan ??= createSoloPlan({
     maplibregl, FIELD, toast,
     squads: PLAN_SQUADS,
@@ -4951,6 +4996,7 @@ async function restoreCurrentGame() {
 
   if (status === "waiting") {
 
+    await applyGameSettings(state.game);
     enterLobby();
 
   } else if (status === "active") {
@@ -4964,6 +5010,7 @@ async function restoreCurrentGame() {
 destroyPlanningMap();
 updateGameCaptainPlanRoute();
 
+    await applyGameSettings(state.game);
     await startGame();
 
   } else {

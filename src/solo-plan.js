@@ -128,8 +128,8 @@ export function createSoloPlan({
       };
       addArea("field", { type: "Feature", properties: {}, geometry: { type: "Polygon",
         coordinates: [[...FIELD.polygon, FIELD.polygon[0]]] } }, "#e6b84a", "#e6b84a", 0.12);
-      addArea("buildings", "./Fields/Construccion.geojson", "#b9a58a", "#f0d6a5", 0.45);
-      addArea("entrances", "./Fields/Entradas.geojson", "#32c878", "#b9ffd3", 0.65);
+      addArea("buildings", FIELD.buildings, "#b9a58a", "#f0d6a5", 0.45);
+      addArea("entrances", FIELD.entrances, "#32c878", "#b9ffd3", 0.65);
       addPlanLayers(map, "solo-plan");
       orderLayers(map, [...layers, "solo-plan-lines-solid", "solo-plan-lines-stealth",
         "solo-plan-action-circles", "solo-plan-action-icons"]);
