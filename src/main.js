@@ -1390,7 +1390,10 @@ renderCaptainPlanGameControls();
           const key = `${kind}-${uid}`;
           if (mark?.expiresAt > serverNow()) {
             seen.add(key);
+            const isNewSos = kind === "help" && uid !== state.uid &&
+              state.markerExpiries.get(key) !== mark.expiresAt;
             addOrUpdateMarker(key, { ...mark, kind, color: "#ef4444" });
+            if (isNewSos) announce("Help me. Help me.");
             state.markerExpiries.set(key, mark.expiresAt);
             setTimeout(() => {
               if (state.markerExpiries.get(key) === mark.expiresAt && serverNow() >= mark.expiresAt) {
@@ -2527,7 +2530,52 @@ async function submitCodes(action) {
 $("mode-action-btn").addEventListener("click", openCodeDialog);
 $("code-dialog-cancel").addEventListener("click", () => $("code-dialog").close());
 
+// Si oye "colpito" propone marcarse como muerto; nunca lo hace solo.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let askedDeathAt = 0;
+function setVoice(on) {
+  if (!on) {
+    const current = recognition;
+    recognition = null;
+    current?.abort();
+  } else if (!recognition) {
+    if (!Recognition) return toast("Este navegador no permite reconocer la voz.");
+    const r = new Recognition();
+    Object.assign(r, { lang: "it-IT", continuous: true, interimResults: true });
+    r.onresult = (event) => {
+      const heard = [...event.results].slice(event.resultIndex)
+        .map((result) => result[0].transcript).join(" ");
+      if (/colpit[oaie]/i.test(heard)) suggestDeath();
+    };
+    r.onerror = (e) => {
+      if (["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"].includes(e.error)) {
+        setVoice(false);
+        toast("No se puede usar el micrófono. Revisa los permisos del navegador.");
+      }
+    };
+    // El navegador corta la escucha cada cierto tiempo: se reanuda.
+    r.onend = () => setTimeout(() => {
+      if (recognition === r) try { r.start(); } catch {}
+    }, 500);
+    recognition = r;
+    try { r.start(); } catch { recognition = null; }
+  }
+  $("mic-btn").textContent = recognition ? "🎤 Micrófono activado" : "🎤 Activar micrófono";
+}
+async function suggestDeath() {
+  if (state.dead || state.gameOver || !state.started) return;
+  if ($("death-confirm-dialog")?.open || Date.now() - askedDeathAt < 8000) return;
+  askedDeathAt = Date.now();
+  navigator.vibrate?.(400);
+  beep(1200, 0.2);
+  await confirmDeath();
+  askedDeathAt = Date.now(); // si cancela, no volver a preguntar enseguida
+}
+$("mic-btn").addEventListener("click", () => setVoice(!recognition));
+
 function stopMatch() {
+  setVoice(false);
   cancelHold();
   clearInterval(matchTimer);
   matchTimer = null;
@@ -2583,6 +2631,7 @@ async function startMatch(game) {
   const render = () => {
     const match = state.match;
     if (!match) return;
+    if (state.dead && recognition) setVoice(false);
     const context = {
       uid: state.uid, role, myTeam: state.team, config: match.config, bomb: match.bomb,
       roleTeam: lobby?.[role]?.team, roleName: lobby?.[role]?.name, startedAt: match.startedAt,
@@ -2706,7 +2755,7 @@ function makePlanningMap() {
       type: "fill",
       source: "planning-field-outline",
       paint: {
-        "fill-color": "#e6b84a",
+        "fill-color": "#ef4444",
         "fill-opacity": 0.12
       }
     });
@@ -2716,7 +2765,7 @@ function makePlanningMap() {
       type: "line",
       source: "planning-field-outline",
       paint: {
-        "line-color": "#e6b84a",
+        "line-color": "#ef4444",
         "line-width": 3,
         "line-dasharray": [2, 1]
       }
@@ -3846,7 +3895,7 @@ state.map.on("resize", updateOffscreenIndicators);
       id: "field-fill",
       type: "fill",
       source: "field-outline",
-      paint: { "fill-color": "#e6b84a", "fill-opacity": 0.12 },
+      paint: { "fill-color": "#ef4444", "fill-opacity": 0.12 },
     });
     
     state.map.addLayer({
@@ -3854,7 +3903,7 @@ state.map.on("resize", updateOffscreenIndicators);
       type: "line",
       source: "field-outline",
       paint: {
-        "line-color": "#e6b84a",
+        "line-color": "#ef4444",
         "line-width": 3,
         "line-dasharray": [2, 1],
       },
@@ -4131,9 +4180,11 @@ const candidates = [];
     const originalElement = marker.getElement();
     const isActiveHold = isHoldAnchor && originalElement?.dataset.inactive !== "true";
 
-    // Miniaturas solo para la posición propia, órdenes y mantener posición activo.
+    const isHelp = id.startsWith("help-");
+
+    // Miniaturas para la posición propia, SOS, órdenes y mantener posición activo.
     // Los puntos de mantener posición futuros/inactivos no generan indicadores.
-    if (!isOwnPosition && !isSquadOrder && !isActiveHold) {
+    if (!isOwnPosition && !isSquadOrder && !isActiveHold && !isHelp) {
       if (isHoldAnchor && originalElement) originalElement.style.opacity = "";
       continue;
     }
@@ -4205,7 +4256,9 @@ const ty = Math.abs(dy) > 0
       angle: Math.atan2(dy, dx) * 180 / Math.PI,
       icon: isOwnPosition
         ? `<span class="offscreen-player-star">★</span>`
-        : originalElement.innerHTML,
+        : isHelp
+          ? `<span class="offscreen-sos">SOS</span>`
+          : originalElement.innerHTML,
       background: isOwnPosition
         ? originalElement.style.background
         : "transparent",

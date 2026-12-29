@@ -184,7 +184,7 @@ export function createSoloPlan({
           paint: { "line-color": line, "line-width": 2 } });
         layers.push(`solo-${name}-fill`, `solo-${name}-line`);
       };
-      addArea("field", fieldData(), "#e6b84a", "#e6b84a", 0.12);
+      addArea("field", fieldData(), "#ef4444", "#ef4444", 0.12);
       addArea("buildings", FIELD.buildings, "#b9a58a", "#f0d6a5", 0.45);
       addArea("entrances", FIELD.entrances, "#32c878", "#b9ffd3", 0.65);
       addPlanLayers(map, "solo-plan");

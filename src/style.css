@@ -1180,3 +1180,9 @@ dialog.game-result-dialog[open] {
     rgba(40, 205, 90, .8) 0%, rgba(40, 205, 90, .55) 35%,
     rgba(40, 205, 90, .25) 70%, rgba(40, 205, 90, 0) 100%);
 }
+
+.offscreen-sos {
+  display: flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 20px; border: 2px solid #fff; border-radius: 6px;
+  background: #ef4444; color: #fff; font-size: 8px; font-weight: 900;
+}
