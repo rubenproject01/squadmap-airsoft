@@ -749,6 +749,10 @@ function renderTeams(target, players, captains, admin = false) {
 function enterLobby() {
   unsub(state.lobbyUnsubs);
   state.started = false;
+  // Restos de la partida anterior: con gameOver activo se ignoraba la cuenta atrás.
+  state.gameOver = false;
+  state.gameResultShown = false;
+  state.gameClosing = false;
   state.lobbySquadsChanged = false;
   state.lobbyPlanChanged = false;
   $("lobby-title").textContent = `Partida ${state.game}`;
@@ -790,6 +794,7 @@ if (me && me.team !== state.team) {
   subscribeCaptainPlans();
 }
         renderLobby();
+        maybeStartCaptainCountdown().catch((e) => toast(e.message));
       },
       (e) => {
         $("lobby-status").textContent = e.message;
@@ -846,6 +851,12 @@ if (me && me.team !== state.team) {
   );
   subscribeSquads();
   subscribeCaptainPlans();
+  const startRetry = setInterval(() => {
+    if (!state.started && !state.startCountdownTimer) {
+      maybeStartCaptainCountdown().catch((e) => console.warn("Reintento de inicio:", e));
+    }
+  }, 3000);
+  state.lobbyUnsubs.push(() => clearInterval(startRetry));
 }
 let squadUnsub = null;
 function subscribeSquads() {
@@ -880,6 +891,9 @@ function subscribeSquads() {
 }
 function renderLobby() {
   renderTeams("lobby-teams", state.lobby, state.captains);
+  if (!state.started) {
+    showModeMarkers(state.planningMap, state.lobbyInfo, state.vip, state.lobby);
+  }
 
   const mine = sortTeamEntries(
     Object.entries(state.lobby || {}).filter(([, player]) => player?.team === state.team),
