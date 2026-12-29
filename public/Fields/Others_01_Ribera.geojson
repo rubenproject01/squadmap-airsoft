@@ -1,6 +1,6 @@
 {
 "type": "FeatureCollection",
-"name": "Others_01_Ribera",
+"name": "tmp8lopcj75",
 "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
 "features": [
 {"type":"Feature","properties":{"Tipo":"Escaleras"},"geometry":{"type":"Polygon","coordinates":[[[13.268321393520951,37.478307438073024],[13.26828473273105,37.478306582863176],[13.268287260323781,37.478241990402239],[13.26832209207673,37.478242628149303],[13.268321393520951,37.478307438073024]]]}},
