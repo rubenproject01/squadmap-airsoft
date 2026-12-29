@@ -10,9 +10,9 @@
 {"type":"Feature","properties":{"Tipo":"Entradas"},"geometry":{"type":"Polygon","coordinates":[[[13.268871741478682,37.478493739337836],[13.26891744390363,37.478494409128437],[13.268920148519713,37.47842327367858],[13.268873363746589,37.478423435349427],[13.268871741478682,37.478493739337836]]]}},
 {"type":"Feature","properties":{"Tipo":"Entradas"},"geometry":{"type":"Polygon","coordinates":[[[13.268945348775723,37.478344842001782],[13.268944996974687,37.478360088650739],[13.269003473007018,37.478360098281577],[13.269004907185034,37.478344020171569],[13.268945348775723,37.478344842001782]]]}},
 {"type":"Feature","properties":{"Tipo":"Escaleras"},"geometry":{"type":"Polygon","coordinates":[[[13.268648605804504,37.47832422426324],[13.268647931927502,37.478350544930862],[13.268701658739275,37.478351332421646],[13.268701281725544,37.478324477365547],[13.268648605804504,37.47832422426324]]]}},
-{"type":"Feature","properties":{"Tipo":null},"geometry":null},
-{"type":"Feature","properties":{"Tipo":"Escaleras"},"geometry":null},
-{"type":"Feature","properties":{"Tipo":null},"geometry":null},
-{"type":"Feature","properties":{"Tipo":null},"geometry":null}
+{"type":"Feature","properties":{"Tipo":null},"geometry":{"type":"Polygon","coordinates":[]}},
+{"type":"Feature","properties":{"Tipo":"Escaleras"},"geometry":{"type":"Polygon","coordinates":[]}},
+{"type":"Feature","properties":{"Tipo":null},"geometry":{"type":"Polygon","coordinates":[]}},
+{"type":"Feature","properties":{"Tipo":null},"geometry":{"type":"Polygon","coordinates":[]}}
 ]
 }
