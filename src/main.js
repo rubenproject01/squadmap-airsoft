@@ -2,7 +2,7 @@ document.getElementById("current-year").textContent =
   new Date().getFullYear();
 
 import maplibregl from "maplibre-gl";
-import { FIELD, ARENAS, selectArena } from "./field.js";
+import { FIELD, ARENAS, selectArena, OTHERS_FILL, OTHERS_LINE } from "./field.js";
 import { MODES, getMode } from "./modes/index.js";
 import { createModeSetup, zoneCircle } from "./modes/setup.js";
 import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
@@ -2782,7 +2782,7 @@ function makePlanningMap() {
       source: "planning-entrances",
       layout: { "visibility": "visible" },
       paint: {
-        "fill-color": "#32c878",
+        "fill-color": OTHERS_FILL,
         "fill-opacity": 0.65
       }
     });
@@ -2793,7 +2793,7 @@ function makePlanningMap() {
       source: "planning-entrances",
       layout: { "visibility": "visible" },
       paint: {
-        "line-color": "#b9ffd3",
+        "line-color": OTHERS_LINE,
         "line-width": 2
       }
     });
@@ -3921,7 +3921,7 @@ state.map.on("resize", updateOffscreenIndicators);
       type: "fill",
       source: "field-entrances",
       paint: {
-        "fill-color": "#32c878",
+        "fill-color": OTHERS_FILL,
         "fill-opacity": 0.65,
       },
     });
@@ -3931,7 +3931,7 @@ state.map.on("resize", updateOffscreenIndicators);
       type: "line",
       source: "field-entrances",
       paint: {
-        "line-color": "#b9ffd3",
+        "line-color": OTHERS_LINE,
         "line-width": 2.5,
       },
     });
