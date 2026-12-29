@@ -1278,6 +1278,8 @@ function subscribeGame() {
 
         if (result) {
           showGameResult(result);
+        } else {
+          announce("Game over"); // cierre manual, sin resultado
         }
 
         await leaveGame();
@@ -1531,8 +1533,14 @@ function beginCaptainCountdown(endsAt) {
   if (state.startCountdownTimer) clearTimeout(state.startCountdownTimer);
   state.startCountdownEndsAt = endsAt;
   const status = $("captain-start-status");
+  let lastBeep = 0;
   const tick = () => {
     const seconds = Math.max(0, Math.ceil((endsAt - serverNow()) / 1000));
+    // Un pitido por cada segundo de la cuenta atrás.
+    if (seconds > 0 && seconds !== lastBeep) {
+      lastBeep = seconds;
+      beep();
+    }
     if (status) status.textContent = seconds > 0
       ? `¡Confirmados los dos equipos! La partida comienza en ${seconds}…`
       : "Iniciando partida…";
@@ -4352,6 +4360,7 @@ function showGameResult(result) {
 
   if (state.gameResultShown) return;
   state.gameResultShown = true;
+  announce("Game over");
 
   let winner;
 
