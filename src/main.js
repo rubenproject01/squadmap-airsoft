@@ -5,8 +5,8 @@ import maplibregl from "maplibre-gl";
 import { FIELD, ARENAS, selectArena } from "./field.js";
 import { MODES, getMode } from "./modes/index.js";
 import { createModeSetup } from "./modes/setup.js";
-import { normalizeCode, formatCode } from "./modes/bomb.js";
-import { beep, siren } from "./modes/alarm.js";
+import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
+import { beep, siren, announce } from "./modes/alarm.js";
 import { createSoloPlan } from "./solo-plan.js";
 import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
 import {
@@ -634,6 +634,12 @@ async function joinGame() {
     $("setup-error").textContent = e.message;
   }
 }
+const LOCKED_MESSAGE =
+  "Como organizador conoces el código de la bomba: solo puedes jugar en el equipo atacante.";
+function requireAllowedTeam(info, uid, team) {
+  const locked = lockedTeam(info, uid);
+  if (locked && locked !== team) throw Error(LOCKED_MESSAGE);
+}
 async function chooseTeam(team) {
   $("team-error").textContent = "";
   try {
@@ -641,6 +647,7 @@ async function chooseTeam(team) {
       info = await get(dbRef(`games/${g}/info`));
     if (info.val()?.status !== "waiting")
       throw Error("La partida ya no está en espera.");
+    requireAllowedTeam(info.val(), state.uid, team);
     await requireCredits();
     await reserveGame(state.uid, g);
     await set(dbRef(`games/${g}/lobby/${state.uid}`), {
@@ -712,8 +719,9 @@ function renderTeams(target, players, captains, admin = false) {
         const captainBadge = isCaptain
           ? `<span class="captain-badge" title="Capitán" aria-label="Capitán">C</span>`
           : "";
+        const fixedTeam = admin && lockedTeam(state.adminInfo, uid) === team;
         const adminActions = admin
-          ? `<div class="lobby-member-actions"><button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar de equipo</button>${isCaptain ? "" : `<button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button>`}${role && uid !== roleUid ? `<button class="quiet" data-vip="${esc(uid)}">${role.label}</button>` : ""}</div>`
+          ? `<div class="lobby-member-actions">${fixedTeam ? "" : `<button class="quiet" data-switch="${esc(uid)}" data-team="${team}">Cambiar de equipo</button>`}${isCaptain ? "" : `<button class="secondary" data-captain="${esc(uid)}" data-team="${team}">Capitán</button>`}${role && uid !== roleUid ? `<button class="quiet" data-vip="${esc(uid)}">${role.label}</button>` : ""}</div>`
           : "";
 
         return `<div class="lobby-member"><div class="lobby-member-main">${squadIdentity}<strong class="lobby-member-name"${nameStyle}>${esc(player.name)}</strong>${captainBadge}${role && uid === roleUid ? `<span class="role-badge">${role.label}</span>` : ""}</div>${adminActions}</div>`;
@@ -1159,8 +1167,28 @@ async function publishPresence() {
     lastSeen: serverTimestamp()
   });
 }
+// Destino activo de cada escuadrón. Solo avisa cuando cambia (ruta u orden
+// nueva), no al entrar en la partida ni al añadir puntos intermedios.
+let routeTargets = null;
+function announceNewRoute(plans) {
+  const targets = Object.fromEntries(PLAN_SQUADS.map((squad) => {
+    const points = getCaptainPlanPoints(plans[squad]);
+    const holds = getHoldPointIndexes(points);
+    const order = Math.max(1, Math.min(holds.length, Number(plans[squad]?.activeHoldNumber) || 1));
+    const point = points[holds[order - 1]];
+    return [squad, point ? `${point.lat},${point.lng}` : ""];
+  }));
+  const mine = squadFor(state.uid);
+  if (routeTargets && !state.dead && !state.gameOver &&
+      targets[mine] && targets[mine] !== routeTargets[mine]) {
+    announce(squadName(mine));
+    toast(`Nueva ruta para ${squadName(mine)}.`);
+  }
+  routeTargets = targets;
+}
 function subscribeGame() {
   unsub(state.gameUnsubs);
+  routeTargets = null;
 
   const g = state.game;
   state.teamPlayerData = {};
@@ -1223,6 +1251,7 @@ function subscribeGame() {
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/captainPlans/${state.team}`), (s) => {
       const incomingPlans = s.val() || {};
+      announceNewRoute(incomingPlans);
       for (const squad of PLAN_SQUADS) {
         const incomingPoints = getCaptainPlanPoints(incomingPlans[squad]);
         state.planHoldCounts[squad] = getHoldPointIndexes(incomingPoints).length;
@@ -2359,8 +2388,8 @@ async function submitCodes(action) {
   const status = $("code-dialog-status");
   const codes = Object.fromEntries([...$("code-dialog-fields").querySelectorAll("input")]
     .map((input) => [input.dataset.key, normalizeCode(input.value)]));
-  if (Object.values(codes).some((code) => code.length !== 8)) {
-    status.textContent = "Cada código tiene 8 caracteres.";
+  if (Object.values(codes).some((code) => code.length !== CODE_LENGTH)) {
+    status.textContent = `Cada código tiene ${CODE_LENGTH} caracteres.`;
     return;
   }
   if (!navigator.onLine) {
@@ -4795,6 +4824,7 @@ async function watchAdminGame() {
   state.adminCaptains = {};
   state.adminGameStatus = "";
   state.adminMode = "";
+  state.adminInfo = null;
   state.adminVip = null;
   $("admin-captains").innerHTML = "";
   $("admin-game-status").textContent = "";
@@ -4809,6 +4839,7 @@ async function watchAdminGame() {
     if (info.exists()) {
       $("admin-game-settings").textContent = settingsLabel(info.val());
       state.adminMode = info.val().mode;
+      state.adminInfo = info.val();
       if (getMode(state.adminMode).createSecrets) showGameCodes(g);
       state.adminGameUnsubs.push(onValue(dbRef(`games/${g}/vip`), (s) => {
         state.adminVip = s.val();
@@ -4865,6 +4896,10 @@ function updateAdminAccess() {
   const bothCaptains = !!state.adminCaptains?.red && !!state.adminCaptains?.blue;
   const status = $("admin-game-status");
   const choose = $("admin-join-team");
+  const locked = lockedTeam(state.adminInfo, state.uid);
+  for (const team of ["red", "blue"]) {
+    $(`admin-join-${team}-btn`).classList.toggle("hidden", !!locked && locked !== team);
+  }
   const access = $("admin-enter-lobby-btn");
   if (choose) choose.classList.toggle("hidden",
     joined || state.adminInLobby || state.adminGameStatus !== "waiting");
@@ -4886,6 +4921,7 @@ async function chooseAdminTeam(team) {
   try {
     const info = await get(dbRef(`games/${g}/info`));
     if (info.val()?.status !== "waiting") throw Error("La partida ya no está en espera.");
+    requireAllowedTeam(info.val(), state.uid, team);
     if (state.uid !== ADMIN_UID) await requireCredits();
     await reserveGame(state.uid, g);
     await set(dbRef(`games/${g}/lobby/${state.uid}`), {
@@ -4927,6 +4963,7 @@ async function switchTeam(uid, oldTeam) {
     const info = await get(dbRef(`games/${g}/info`));
     if (info.val()?.status !== "waiting")
       throw Error("Solo se cambia equipo en espera.");
+    requireAllowedTeam(info.val(), uid, next);
     if (state.adminCaptains[oldTeam] === uid)
       await remove(dbRef(`games/${g}/captains/${oldTeam}`));
     await update(dbRef(`games/${g}/lobby/${uid}`), { team: next });
