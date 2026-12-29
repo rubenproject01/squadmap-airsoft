@@ -1,4 +1,4 @@
-import { OTHERS_FILL, OTHERS_LINE } from "./field.js";
+import { OTHERS_FILL, OTHERS_LINE, OTHERS_OPACITY, BUILD_FILL, BUILD_LINE, BUILD_OPACITY } from "./field.js";
 // Editor táctico independiente. No escribe nada en Firebase:
 // el borrador se guarda solo en este dispositivo, separado por cuenta.
 
@@ -186,8 +186,8 @@ export function createSoloPlan({
         layers.push(`solo-${name}-fill`, `solo-${name}-line`);
       };
       addArea("field", fieldData(), "#ef4444", "#ef4444", 0.12);
-      addArea("buildings", FIELD.buildings, "#b9a58a", "#f0d6a5", 0.45);
-      addArea("entrances", FIELD.entrances, OTHERS_FILL, OTHERS_LINE, 0.65);
+      addArea("buildings", FIELD.buildings, BUILD_FILL, BUILD_LINE, BUILD_OPACITY);
+      addArea("entrances", FIELD.entrances, OTHERS_FILL, OTHERS_LINE, OTHERS_OPACITY);
       addPlanLayers(map, "solo-plan");
       orderLayers(map, [...layers, "solo-plan-lines-solid", "solo-plan-lines-stealth",
         "solo-plan-action-circles", "solo-plan-action-icons"]);

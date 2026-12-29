@@ -2,7 +2,7 @@ document.getElementById("current-year").textContent =
   new Date().getFullYear();
 
 import maplibregl from "maplibre-gl";
-import { FIELD, ARENAS, selectArena, OTHERS_FILL, OTHERS_LINE } from "./field.js";
+import { FIELD, ARENAS, selectArena, OTHERS_FILL, OTHERS_LINE, OTHERS_OPACITY, BUILD_FILL, BUILD_LINE, BUILD_OPACITY } from "./field.js";
 import { MODES, getMode } from "./modes/index.js";
 import { createModeSetup, zoneCircle } from "./modes/setup.js";
 import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
@@ -2551,13 +2551,15 @@ function setVoice(on) {
     r.onerror = (e) => {
       if (["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"].includes(e.error)) {
         setVoice(false);
-        toast("No se puede usar el micrófono. Revisa los permisos del navegador.");
+        toast("No se pudo usar el micrófono. Pulsa el botón Micrófono o revisa los permisos.");
       }
     };
     // El navegador corta la escucha cada cierto tiempo: se reanuda.
-    r.onend = () => setTimeout(() => {
-      if (recognition === r) try { r.start(); } catch {}
-    }, 500);
+    const restart = () => {
+      if (recognition !== r) return;
+      try { r.start(); } catch { setTimeout(restart, 2000); }
+    };
+    r.onend = () => setTimeout(restart, 500);
     recognition = r;
     try { r.start(); } catch { recognition = null; }
   }
@@ -2572,7 +2574,34 @@ async function suggestDeath() {
   await confirmDeath();
   askedDeathAt = Date.now(); // si cancela, no volver a preguntar enseguida
 }
-$("mic-btn").addEventListener("click", () => setVoice(!recognition));
+// La casilla del menú se recuerda en este móvil y enciende el micrófono
+// al empezar cada partida. El botón de la partida cambia la misma opción.
+const MIC_KEY = "squadmap-mic";
+const micWanted = () => localStorage.getItem(MIC_KEY) === "1";
+function saveMic(on) {
+  localStorage.setItem(MIC_KEY, on ? "1" : "0");
+  $("mic-check").checked = on;
+}
+$("mic-check").checked = micWanted();
+$("mic-check").addEventListener("change", async (event) => {
+  const on = event.target.checked;
+  saveMic(on);
+  if (!on) return;
+  // Pide el permiso ahora, para que no salga en mitad de la partida.
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+    if (!Recognition) throw Error();
+  } catch {
+    saveMic(false);
+    toast("Este móvil o navegador no permite usar el micrófono para la voz.");
+  }
+});
+$("mic-btn").addEventListener("click", () => {
+  const on = !recognition;
+  saveMic(on);
+  setVoice(on);
+});
 
 function stopMatch() {
   setVoice(false);
@@ -2616,6 +2645,7 @@ function holdAtGoal(match, context) {
 }
 async function startMatch(game) {
   stopMatch();
+  if (micWanted() && !state.dead) setVoice(true);
   const [info, role, lobby] = await Promise.all(["info", "vip", "lobby"].map(
     async (path) => (await get(dbRef(`games/${game}/${path}`))).val(),
   ));
@@ -2631,7 +2661,7 @@ async function startMatch(game) {
   const render = () => {
     const match = state.match;
     if (!match) return;
-    if (state.dead && recognition) setVoice(false);
+    if ((state.dead || state.gameOver) && recognition) setVoice(false);
     const context = {
       uid: state.uid, role, myTeam: state.team, config: match.config, bomb: match.bomb,
       roleTeam: lobby?.[role]?.team, roleName: lobby?.[role]?.name, startedAt: match.startedAt,
@@ -2783,7 +2813,7 @@ function makePlanningMap() {
       layout: { "visibility": "visible" },
       paint: {
         "fill-color": OTHERS_FILL,
-        "fill-opacity": 0.65
+        "fill-opacity": OTHERS_OPACITY
       }
     });
 
@@ -2809,8 +2839,8 @@ function makePlanningMap() {
       source: "planning-buildings",
       layout: { "visibility": "visible" },
       paint: {
-        "fill-color": "#b9a58a",
-        "fill-opacity": 0.45
+        "fill-color": BUILD_FILL,
+        "fill-opacity": BUILD_OPACITY
       }
     });
 
@@ -2820,7 +2850,7 @@ function makePlanningMap() {
       source: "planning-buildings",
       layout: { "visibility": "visible" },
       paint: {
-        "line-color": "#f0d6a5",
+        "line-color": BUILD_LINE,
         "line-width": 2
       }
     });
@@ -3922,7 +3952,7 @@ state.map.on("resize", updateOffscreenIndicators);
       source: "field-entrances",
       paint: {
         "fill-color": OTHERS_FILL,
-        "fill-opacity": 0.65,
+        "fill-opacity": OTHERS_OPACITY,
       },
     });
 
@@ -3949,8 +3979,8 @@ state.map.on("resize", updateOffscreenIndicators);
       type: "fill",
       source: "construccion",
       paint: {
-        "fill-color": "#b9a58a",
-        "fill-opacity": 0.45,
+        "fill-color": BUILD_FILL,
+        "fill-opacity": BUILD_OPACITY,
       },
     });
 addCaptainPlanLayers(state.map, "game-plan");
@@ -3965,7 +3995,7 @@ fitMapToVisibleCaptainPlans(false);
       type: "line",
       source: "construccion",
       paint: {
-        "line-color": "#f0d6a5",
+        "line-color": BUILD_LINE,
         "line-width": 2,
       },
     });

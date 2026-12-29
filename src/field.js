@@ -21,5 +21,11 @@ const TYPES = {
 };
 const byType = (i, other) => ["match", ["downcase", ["to-string", ["get", "Tipo"]]],
   ...Object.entries(TYPES).flatMap(([type, colors]) => [type, colors[i]]), other];
-export const OTHERS_FILL = byType(0, "#9ca3af"); // gris: sin tipo o desconocido
-export const OTHERS_LINE = byType(1, "#e5e7eb");
+// Si un objeto trae "fill", "stroke" o "fill-opacity" en el GeoJSON, mandan esos.
+export const styled = (property, fallback) => ["coalesce", ["get", property], fallback];
+export const OTHERS_FILL = styled("fill", byType(0, "#9ca3af")); // gris: sin tipo o desconocido
+export const OTHERS_LINE = styled("stroke", byType(1, "#e5e7eb"));
+export const OTHERS_OPACITY = styled("fill-opacity", 0.65);
+export const BUILD_FILL = styled("fill", "#b9a58a");
+export const BUILD_LINE = styled("stroke", "#f0d6a5");
+export const BUILD_OPACITY = styled("fill-opacity", 0.45);

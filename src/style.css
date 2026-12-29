@@ -1189,3 +1189,7 @@ dialog.game-result-dialog[open] {
 
 /* El selector de ficheros se abre desde el botón "Cargar plan". */
 #load-plan-input { display: none !important; }
+
+input[hidden] { display: none; }
+.check-row { display: flex; align-items: center; gap: 10px; }
+.check-row input { width: 22px; min-height: 22px; margin: 0; flex: none; }
