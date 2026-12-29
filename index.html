@@ -165,9 +165,12 @@
       <section id="soloplan-panel" class="panel lobby-panel hidden">
         <h1>Crear plan táctico</h1>
         <p class="muted">Toca el mapa para añadir puntos. El borrador se guarda en este dispositivo.</p>
+        <label>Arena<select id="solo-arena"></select></label>
+        <label>Modo de juego<select id="solo-mode"></select></label>
         <div id="solo-planning-map" aria-label="Mapa de plan táctico propio"></div>
         <div id="solo-plan-controls"></div>
-        <button id="download-plan-btn" class="primary full-button" type="button">Descargar plan (PNG)</button>
+        <label>Nombre del fichero<input id="solo-filename" maxlength="80"></label>
+        <button id="download-plan-btn" class="primary full-button" type="button">Descargar plan</button>
         <button id="back-from-soloplan-btn" class="quiet full-button" type="button">Volver</button>
       </section>
 
@@ -389,6 +392,8 @@
           <section id="captain-plan-section" class="captain-plan-section hidden">
             <div id="planning-map" aria-label="Mapa de planificación táctica"></div>
             <div id="captain-plan-controls"></div>
+            <button id="load-plan-btn" class="secondary full-button hidden" type="button">📂 Cargar plan desde fichero</button>
+            <input id="load-plan-input" type="file" accept=".json,application/json" hidden>
             <p id="captain-plan-status" class="admin-status" role="status"></p>
           </section>
         </section>
