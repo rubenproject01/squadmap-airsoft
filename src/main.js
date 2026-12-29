@@ -7,7 +7,7 @@ import { MODES, getMode } from "./modes/index.js";
 import { createModeSetup, zoneCircle } from "./modes/setup.js";
 import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
 import { beep, siren, announce } from "./modes/alarm.js";
-import { createSoloPlan } from "./solo-plan.js";
+import { createSoloPlan, parsePlanFile } from "./solo-plan.js";
 import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
 import {
   initializeFirebase,
@@ -2901,12 +2901,57 @@ function recordCaptainPlanHistory(squad) {
   state.planRedo[squad] = [];
 }
 
+// El capitán carga en la sala un plan preparado en "Crear plan táctico".
+async function loadPlanFile(file) {
+  const { game, team, uid } = state;
+  if (!file || !game || state.started || state.captains?.[team] !== uid) return;
+  const status = $("captain-plan-status");
+  try {
+    if (file.size > 200000) throw Error("El fichero es demasiado grande.");
+    const plan = parsePlanFile(await file.text(), PLAN_SQUADS, getCaptainPlanPoints);
+    const info = state.lobbyInfo || {};
+    if (plan.arena !== (info.arena || ARENAS[0].id)) {
+      throw Error("Este plan es de otra arena.");
+    }
+    const squads = Object.keys(plan.routes);
+    const warning = plan.mode !== info.mode
+      ? `El plan es del modo "${plan.mode}" y la partida es "${info.mode}".\n\n` : "";
+    if (!confirm(`${warning}Se sustituirán las rutas de: ${squads.map(squadName).join(", ")}. ¿Cargar el plan?`)) return;
+    await Promise.all(squads.map((squad) => {
+      const points = plan.routes[squad];
+      // Firebase exige al menos una posición de aguantar por ruta.
+      if (!points.some((p) => p.action === "hold")) points.at(-1).action = "hold";
+      recordCaptainPlanHistory(squad);
+      state.planDrafts[squad] = points;
+      state.planHoldCounts[squad] = getHoldPointIndexes(points).length;
+      const write = (state.planWriteQueues[squad] || Promise.resolve())
+        .catch(() => {})
+        .then(() => set(dbRef(`games/${game}/captainPlans/${team}/${squad}`),
+          { points, updatedAt: Date.now(), updatedBy: uid }));
+      state.planWriteQueues[squad] = write;
+      return write;
+    }));
+    updatePlanningMapRoutes();
+    renderCaptainPlanEditor();
+    status.textContent = "Plan cargado y compartido con tu equipo.";
+  } catch (e) {
+    status.textContent = e.message;
+    toast(`No se pudo cargar el plan: ${e.message}`);
+  }
+}
+$("load-plan-btn").addEventListener("click", () => $("load-plan-input").click());
+$("load-plan-input").addEventListener("change", (event) => {
+  loadPlanFile(event.target.files[0]);
+  event.target.value = ""; // permite volver a elegir el mismo fichero
+});
+
 async function persistCaptainPlan(squad) {
   if (!canEditCaptainPlan()) return false;
 
   const points = cloneCaptainPlanPoints(state.planDrafts[squad]);
   const holdCount = points.filter(point => point.action === "hold").length;
   if (points.length && !holdCount) {
+    const message = `La ruta se guardará cuando añadas una posición de "${TACTICAL_ACTIONS.hold.label}".`;
     const status = $("captain-plan-status");
     if (status && !state.started) status.textContent = message;
     const gameStatus = $("captain-plan-game-status");
@@ -3150,6 +3195,7 @@ function renderCaptainPlanEditor() {
   section.classList.remove("hidden");
 
   const isCaptain = state.captains?.[state.team] === state.uid;
+  $("load-plan-btn").classList.toggle("hidden", !isCaptain || state.started);
   if (!isCaptain) {
     controls.innerHTML = `
     `;
@@ -5317,9 +5363,10 @@ async function openStats() {
 
 function openSoloPlan() {
   showOnly("soloplan-panel");
-  useArena(); // el plan individual usa la primera arena
   soloPlan ??= createSoloPlan({
-    maplibregl, FIELD, toast,
+    maplibregl, FIELD, toast, useArena,
+    arenas: ARENAS,
+    modes: MODES.map((mode) => mode.name),
     squads: PLAN_SQUADS,
     squadName,
     actions: TACTICAL_ACTIONS,
