@@ -91,7 +91,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
       map.on("load", () => {
         map.addSource("arena", { type: "geojson", data: outline() });
         map.addLayer({ id: "arena", type: "line", source: "arena",
-          paint: { "line-color": "#c98a00", "line-width": 3 } });
+          paint: { "line-color": "#ef4444", "line-width": 3 } });
         map.addSource("buildings", { type: "geojson", data: arena.buildings });
         map.addLayer({ id: "buildings", type: "fill", source: "buildings",
           paint: { "fill-color": "#8a7358", "fill-opacity": 0.5 } });
