@@ -67,6 +67,10 @@
           "mode": {
             ".write": "(auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2') || (auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('createGame').val() === true && !root.child('games').child($game).exists() && newData.parent().child('createdBy').val() === auth.uid && newData.parent().parent().parent().parent().child('organizerActiveGame').child(auth.uid).val() === $game)",
             ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "modeConfig": {
+            ".write": "(auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2') || (auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('createGame').val() === true && !root.child('games').child($game).exists() && newData.parent().child('createdBy').val() === auth.uid && newData.parent().parent().parent().parent().child('organizerActiveGame').child(auth.uid).val() === $game)",
+            ".validate": "newData.hasChildren()"
           }
         },
         "lobby": {
@@ -147,7 +151,7 @@
           ".write": "auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2'",
           "countdown": {
             ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
-            ".write": "auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && !data.exists() && root.child('games').child($game).child('info').child('status').val() === 'waiting' && root.child('games').child($game).child('startConfirmations').child('red').child('confirmed').val() === true && root.child('games').child($game).child('startConfirmations').child('blue').child('confirmed').val() === true",
+            ".write": "(auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && !data.exists() && root.child('games').child($game).child('info').child('status').val() === 'waiting' && root.child('games').child($game).child('startConfirmations').child('red').child('confirmed').val() === true && root.child('games').child($game).child('startConfirmations').child('blue').child('confirmed').val() === true) && (root.child('games').child($game).child('info').child('mode').val() !== 'VIP' || (root.child('games').child($game).child('vip').isString() && root.child('games').child($game).child('lobby').child(root.child('games').child($game).child('vip').val()).exists()))",
             ".validate": "newData.hasChildren(['endsAt','createdAt']) && newData.child('endsAt').isNumber() && newData.child('createdAt').isNumber() && newData.child('endsAt').val() > now && newData.child('endsAt').val() <= now + 6000"
           }
         },
@@ -173,6 +177,11 @@
               }
             }
           }
+        },
+        "vip": {
+          ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+          ".write": "(auth !== null && auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2') || (auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('createGame').val() === true && root.child('games').child($game).child('info').child('createdBy').val() === auth.uid && root.child('games').child($game).child('info').child('status').val() === 'waiting')",
+          ".validate": "newData.isString() && root.child('games').child($game).child('lobby').child(newData.val()).exists()"
         }
       }
     },

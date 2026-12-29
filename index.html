@@ -277,6 +277,8 @@
           <label>Modo de juego
             <select id="new-game-mode"></select>
           </label>
+          <p id="new-game-mode-desc" class="muted mode-desc"></p>
+          <div id="mode-setup" class="hidden"></div>
           <button id="create-game-btn" class="primary" type="button">Crear sala de espera</button>
           <p id="create-game-status" class="admin-status" role="status"></p>
         </section>
@@ -351,6 +353,7 @@
             <span class="eyebrow">SQUADMAP · SALA DE ESPERA</span>
             <h1 id="lobby-title">Partida</h1>
             <p id="lobby-settings" class="muted"></p>
+            <p id="lobby-mode-desc" class="muted mode-desc"></p>
           </div>
           <button id="leave-lobby-btn" class="quiet" type="button">Salir</button>
         </div>
@@ -405,6 +408,7 @@
           </div>
         </div>
 
+        <div id="mode-hud" class="mode-hud hidden"><span id="mode-objective"></span><span id="mode-timer"></span></div>
         <div id="map" aria-label="Mapa de la partida"></div>
 
 
@@ -479,6 +483,7 @@
 
 <dialog id="game-result-dialog" class="game-result-dialog" aria-labelledby="game-result-title">
   <h2 id="game-result-title">Resultado de la partida</h2>
+      <p id="game-result-reason" class="muted"></p>
 
   <div id="game-result-survivors" class="result-survivors"></div>
 
