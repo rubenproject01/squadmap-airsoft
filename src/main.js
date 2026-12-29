@@ -4,7 +4,7 @@ document.getElementById("current-year").textContent =
 import maplibregl from "maplibre-gl";
 import { FIELD, ARENAS, selectArena } from "./field.js";
 import { MODES, getMode } from "./modes/index.js";
-import { createModeSetup } from "./modes/setup.js";
+import { createModeSetup, zoneCircle } from "./modes/setup.js";
 import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
 import { beep, siren, announce } from "./modes/alarm.js";
 import { createSoloPlan } from "./solo-plan.js";
@@ -701,6 +701,8 @@ function renderTeams(target, players, captains, admin = false) {
       const onAdmin = target === "admin-lobby";
       const role = getMode(onAdmin ? state.adminMode : state.lobbyInfo?.mode).role;
       const roleUid = onAdmin ? state.adminVip : state.vip;
+      const info = onAdmin ? state.adminInfo : state.lobbyInfo;
+      const bombTeam = info?.mode === "Bomba" ? info.modeConfig?.attackTeam : null;
       const isMyTeamInLobby = target === "lobby-teams" && team === state.team;
 
       // En ambos equipos el capitán va primero. Solo el equipo propio
@@ -728,7 +730,7 @@ function renderTeams(target, players, captains, admin = false) {
         return `<div class="lobby-member"><div class="lobby-member-main">${squadIdentity}<strong class="lobby-member-name"${nameStyle}>${esc(player.name)}</strong>${captainBadge}${role && uid === roleUid ? `<span class="role-badge">${role.label}</span>` : ""}</div>${adminActions}</div>`;
       }).join("");
 
-      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"} <span class="count">${group.length}</span></h3>${members || '<p class="muted"></p>'}</section>`;
+      return `<section class="lobby-team ${team}"><h3>${team === "red" ? "Navy SEALs" : "Army Rangers"}${bombTeam === team ? ' <span title="Equipo atacante">💣</span>' : ""} <span class="count">${group.length}</span></h3>${members || '<p class="muted"></p>'}</section>`;
     })
     .join("");
 
@@ -1664,13 +1666,6 @@ function startGps() {
       } catch {}
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
       $("last-position").textContent = new Date().toLocaleTimeString();
-      if (!state.dead && state.match?.mode.hasArrived?.({
-        uid: state.uid, role: state.match.role, config: state.match.config,
-        position: { lat, lng, accuracy },
-      })) {
-        state.match.arrived = true;
-        checkGameWinner().catch(console.error);
-      }
       const mySquad = squadFor(state.uid);
       applySquadTheme();
       addOrUpdateMarker(`player-${state.uid}`, {
@@ -2414,26 +2409,11 @@ function showModeMarkers(map, info, role, lobby) {
     el.textContent = p.icon;
     el.title = p.label;
     if (p.circle && info.modeConfig.radius) {
-      matchMarkers.push(zoneCircle(map, at, info.modeConfig.radius, p.key.slice(-1)));
+      matchMarkers.push(zoneCircle(maplibregl, map, at, info.modeConfig.radius, p));
       continue;
     }
     matchMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map));
   }
-}
-// Círculo difuminado con el alcance real (en metros) de una zona de bomba.
-function zoneCircle(map, at, radius, name) {
-  const el = document.createElement("div");
-  el.className = "mode-zone";
-  el.textContent = name;
-  const resize = () => {
-    // Metros por píxel de MapLibre (teselas de 512 px) a esta latitud.
-    const mpp = 40075016.686 * Math.cos((at.lat * Math.PI) / 180) / (512 * 2 ** map.getZoom());
-    el.style.width = el.style.height = `${(2 * radius) / mpp}px`;
-  };
-  resize();
-  map.on("zoom", resize);
-  const marker = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
-  return { remove: () => { map.off("zoom", resize); marker.remove(); } };
 }
 async function showGameCodes(game) {
   try {
@@ -2563,6 +2543,29 @@ function stopMatch() {
   clearModeMarkers();
   $("mode-hud").classList.add("hidden");
 }
+// VIP: hay que seguir vivo dentro del destino durante mode.holdSeconds.
+// Devuelve los segundos que faltan (0 si no está aguantando).
+function holdAtGoal(match, context) {
+  if (!match.mode.hasArrived || match.arrived || state.dead || state.gameOver) return 0;
+  const now = Date.now();
+  // Si la app estuvo parada (segundo plano), se empieza de nuevo.
+  if (now - (match.seenAt || 0) > 5000) match.since = 0;
+  match.seenAt = now;
+  const inside = !!context.position && match.mode.hasArrived(context);
+  if (inside) {
+    match.since ||= now;
+    match.lastInside = now;
+  } else if (now - (match.lastInside || 0) > 3000) {
+    match.since = 0; // un salto breve del GPS no reinicia la cuenta
+  }
+  if (!match.since) return 0;
+  const left = match.mode.holdSeconds - Math.floor((now - match.since) / 1000);
+  if (left <= 0 && inside) {
+    match.arrived = true;
+    checkGameWinner().catch(console.error);
+  }
+  return Math.max(0, left);
+}
 async function startMatch(game) {
   stopMatch();
   const [info, role, lobby] = await Promise.all(["info", "vip", "lobby"].map(
@@ -2585,7 +2588,10 @@ async function startMatch(game) {
       roleTeam: lobby?.[role]?.team, roleName: lobby?.[role]?.name, startedAt: match.startedAt,
       position: state.currentLocation,
     };
-    if (hud) $("mode-objective").textContent = mode.objective(context);
+    const holding = holdAtGoal(match, context);
+    if (hud) $("mode-objective").textContent = holding
+      ? `🏁 ¡Aguanta en la zona! ${holding} s`
+      : mode.objective(context);
     modeAction = state.dead || state.gameOver ? null : mode.action?.(context) || null;
     $("mode-action-btn").classList.toggle("hidden", !modeAction);
     if (!holdTimer) {
