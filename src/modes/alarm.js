@@ -41,3 +41,9 @@ export function announce(word) {
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(voice);
 }
+
+// Capitán eliminado: tres tonos graves descendentes y vibración larga.
+export function captainDown() {
+  [520, 390, 260].forEach((frequency, i) => beep(frequency, i === 2 ? 0.9 : 0.35, i * 0.45));
+  navigator.vibrate?.([200, 100, 200, 100, 900]);
+}
