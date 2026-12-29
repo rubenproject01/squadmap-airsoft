@@ -1143,6 +1143,7 @@ updateGameCaptainPlanRoute();
   renderCaptainPlanGameControls();
 
   try {
+    ensureTeamStatus().catch((e) => console.warn("Ficha de jugador:", e)); // sin await: no frena el arranque
     subscribeGame();
     if (state.dead) {
       if (hasPendingLocalDeath) {
@@ -1185,6 +1186,22 @@ async function chargeGameCredits(game) {
   } catch (error) {
     console.warn("No se pudieron descontar los créditos:", error);
   }
+}
+
+// Sin esta ficha Firebase no deja activar ni desactivar la bomba. Faltaba a
+// quien entraba en la sala después de que confirmara su capitán.
+async function ensureTeamStatus() {
+  if (!state.team) return;
+  const ref = dbRef(`games/${state.game}/teamStatus/${state.team}/${state.uid}`);
+  if ((await get(ref)).exists()) return;
+  await set(ref, {
+    uid: state.uid,
+    name: state.name || "Jugador",
+    team: state.team,
+    squad: squadFor(state.uid),
+    alive: !state.dead,
+    startedAt: Date.now(),
+  });
 }
 
 async function publishPresence() {
@@ -2388,8 +2405,27 @@ function showModeMarkers(map, info, role, lobby) {
     el.className = "mode-marker";
     el.textContent = p.icon;
     el.title = p.label;
+    if (p.circle && info.modeConfig.radius) {
+      matchMarkers.push(zoneCircle(map, at, info.modeConfig.radius, p.key.slice(-1)));
+      continue;
+    }
     matchMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map));
   }
+}
+// Círculo difuminado con el alcance real (en metros) de una zona de bomba.
+function zoneCircle(map, at, radius, name) {
+  const el = document.createElement("div");
+  el.className = "mode-zone";
+  el.textContent = name;
+  const resize = () => {
+    // Metros por píxel de MapLibre (teselas de 512 px) a esta latitud.
+    const mpp = 40075016.686 * Math.cos((at.lat * Math.PI) / 180) / (512 * 2 ** map.getZoom());
+    el.style.width = el.style.height = `${(2 * radius) / mpp}px`;
+  };
+  resize();
+  map.on("zoom", resize);
+  const marker = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
+  return { remove: () => { map.off("zoom", resize); marker.remove(); } };
 }
 async function showGameCodes(game) {
   try {
@@ -2416,13 +2452,22 @@ function startHold() {
   const { hold, zone, path } = modeAction;
   const end = Date.now() + hold * 1000;
   const game = state.game;
+  let lastValid = Date.now();
   const step = async () => {
-    if (state.game !== game || state.dead || modeAction?.zone !== zone) return cancelHold();
+    if (state.game !== game || state.dead) return cancelHold();
+    // Un salto breve del GPS (hasta 3 s) no reinicia la cuenta.
+    const valid = modeAction?.zone === zone;
+    if (valid) lastValid = Date.now();
+    else if (Date.now() - lastValid > 3000) {
+      cancelHold();
+      return toast("Activación cancelada: fuera de zona o GPS poco preciso.");
+    }
     const left = Math.ceil((end - Date.now()) / 1000);
     if (left > 0) {
       $("mode-action-btn").textContent = `No sueltes… ${left}`;
       return;
     }
+    if (!valid) return; // al llegar a cero hay que estar dentro
     cancelHold();
     if (!navigator.onLine) return toast("Sin conexión. Busca cobertura y repite.");
     try {
@@ -2535,7 +2580,6 @@ async function startMatch(game) {
     if (hud) $("mode-objective").textContent = mode.objective(context);
     modeAction = state.dead || state.gameOver ? null : mode.action?.(context) || null;
     $("mode-action-btn").classList.toggle("hidden", !modeAction);
-    if (holdTimer && !modeAction?.hold) cancelHold(); // salió de la zona o murió
     if (!holdTimer) {
       $("mode-action-btn").textContent = modeAction?.label || "";
       $("mode-action-btn").disabled = !!modeAction?.disabled;
