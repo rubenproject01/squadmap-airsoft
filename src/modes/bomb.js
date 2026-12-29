@@ -56,7 +56,7 @@ export default {
   radius: { default: 25, options: [5, 10, 15, 25], when: { method: "gps" } },
   // Con GPS se marca al menos la zona A; las demás son opcionales.
   points: ZONES.map((name, i) => ({
-    key: `zone${name}`, label: `Zona ${name}`, icon: `💣${name}`, optional: i > 0, when: { method: "gps" },
+    key: `zone${name}`, label: `Zona ${name}`, icon: `☢️${name}`, optional: i > 0, when: { method: "gps" },
     circle: true, text: name, // en el mapa se dibuja el alcance de la zona, no un icono
   })),
   // Códigos secretos: se crean con la partida y solo los ve quien la organiza.
@@ -96,7 +96,7 @@ export default {
   objective({ myTeam, config, bomb }) {
     const attacking = myTeam === config.attackTeam;
     const where = bomb?.armed?.zone ? ` en zona ${bomb.armed.zone.slice(-1)}` : "";
-    if (bomb?.armed) return attacking ? `💣 Bomba${where}: defiéndela` : `💣 ¡Desactiva la bomba${where}!`;
+    if (bomb?.armed) return attacking ? `☢️ Bomba${where}: defiéndela` : `☢️ ¡Desactiva la bomba${where}!`;
     return attacking ? "Activa la bomba" : "Impide que activen la bomba";
   },
   // Botón disponible para un jugador vivo.
@@ -114,11 +114,11 @@ export default {
     }
     const bombField = { key: "bombCode", label: "Código de la bomba" };
     if (attacking && !bomb.armed) {
-      return { label: "💣 Activar bomba", path: "bomb/armed",
+      return { label: "☢️ Activar bomba", path: "bomb/armed",
         fields: [{ key: "zoneCode", label: "Código de la zona" }, bombField] };
     }
     if (!attacking && bomb.armed) {
-      return { label: "✂️ Desactivar bomba", path: "bomb/defused", fields: [bombField] };
+      return { label: "🚫☢️ Desactivar bomba", path: "bomb/defused", fields: [bombField] };
     }
     return null;
   },
