@@ -271,12 +271,19 @@
           <label>Código
             <input id="new-game-code" maxlength="32" placeholder="Ej. CAMPO01" />
           </label>
+          <label>Arena
+            <select id="new-game-arena"></select>
+          </label>
+          <label>Modo de juego
+            <select id="new-game-mode"></select>
+          </label>
           <button id="create-game-btn" class="primary" type="button">Crear sala de espera</button>
           <p id="create-game-status" class="admin-status" role="status"></p>
         </section>
 
 <section id="admin-control-section" class="admin-section">
   <h2>Control de partida</h2>
+  <p id="admin-game-settings" class="hint"></p>
 
   <label id="admin-game-picker">Seleccionar partida
     <select id="admin-game-code">
@@ -343,6 +350,7 @@
           <div>
             <span class="eyebrow">SQUADMAP · SALA DE ESPERA</span>
             <h1 id="lobby-title">Partida</h1>
+            <p id="lobby-settings" class="muted"></p>
           </div>
           <button id="leave-lobby-btn" class="quiet" type="button">Salir</button>
         </div>
