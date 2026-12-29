@@ -1,3 +1,4 @@
+import { BUILD_FILL, BUILD_OPACITY } from "../field.js";
 // Círculo difuminado con el alcance real (en metros) de una zona.
 export function zoneCircle(maplibregl, map, at, radius, point) {
   const el = document.createElement("div");
@@ -94,7 +95,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
           paint: { "line-color": "#ef4444", "line-width": 3 } });
         map.addSource("buildings", { type: "geojson", data: arena.buildings });
         map.addLayer({ id: "buildings", type: "fill", source: "buildings",
-          paint: { "fill-color": "#8a7358", "fill-opacity": 0.5 } });
+          paint: { "fill-color": BUILD_FILL, "fill-opacity": BUILD_OPACITY } });
       });
     }
     map.getSource("arena")?.setData(outline());
