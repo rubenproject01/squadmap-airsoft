@@ -6,7 +6,7 @@ import { FIELD, ARENAS, selectArena } from "./field.js";
 import { MODES, getMode } from "./modes/index.js";
 import { createModeSetup, zoneCircle } from "./modes/setup.js";
 import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
-import { beep, siren, announce } from "./modes/alarm.js";
+import { beep, siren, announce, captainDown } from "./modes/alarm.js";
 import { createSoloPlan, parsePlanFile } from "./solo-plan.js";
 import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
 import {
@@ -3649,6 +3649,7 @@ function updateCaptainDeathAlert() {
   alert = document.createElement("div");
   alert.className = "captain-death-alert";
   alert.textContent = "⚠ EL CAPITÁN HA SIDO ELIMINADO · PULSA PARA CERRAR";
+  if (!state.gameOver) captainDown();
 
   Object.assign(alert.style, {
     position: "absolute",

@@ -1186,3 +1186,6 @@ dialog.game-result-dialog[open] {
   min-width: 22px; height: 20px; border: 2px solid #fff; border-radius: 6px;
   background: #ef4444; color: #fff; font-size: 8px; font-weight: 900;
 }
+
+/* El selector de ficheros se abre desde el botón "Cargar plan". */
+#load-plan-input { display: none !important; }
