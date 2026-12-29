@@ -48,12 +48,12 @@ export default {
     { key: "attackTeam", label: "Equipo atacante", options: TEAMS, default: "red" },
     { key: "method", label: "Cómo se activa", default: "codes",
       options: [["codes", "Códigos impresos"], ["gps", "Zonas GPS"]] },
-    { key: "zones", label: "Zonas de activación", options: [[3, "3 zonas"], [4, "4 zonas"]], default: 3,
+    { key: "zones", label: "Zonas de activación", options: [1, 2, 3, 4, 5].map((n) => [n, n === 1 ? "1 zona" : `${n} zonas`]), default: 3,
       when: { method: "codes" } },
     { key: "fuseMin", label: "Cuenta atrás de explosión", default: 5,
       options: [3, 5, 7, 10].map((m) => [m, `${m} minutos`]) },
   ],
-  radius: { default: 25, options: [10, 15, 25, 40], when: { method: "gps" } },
+  radius: { default: 25, options: [5, 10, 15, 25], when: { method: "gps" } },
   // Con GPS se marca al menos la zona A; las demás son opcionales.
   points: ZONES.map((name, i) => ({
     key: `zone${name}`, label: `Zona ${name}`, icon: `💣${name}`, optional: i > 0, when: { method: "gps" },
