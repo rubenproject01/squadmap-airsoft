@@ -3,16 +3,6 @@ import ARENAS from "virtual:arenas";
 
 export { ARENAS };
 
-export const GAME_MODES = [
-  "Duelo de equipos",
-  "Capturar la bandera",
-  "Dominación",
-  "Bomba",
-  "VIP",
-  "CQB",
-  "Milsim",
-];
-
 // Arena en uso. Las partidas antiguas, sin arena guardada, usan la primera.
 export const FIELD = { ...ARENAS[0] };
 

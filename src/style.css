@@ -1145,3 +1145,12 @@ dialog.game-result-dialog[open] {
   background: #c62828;
   color: #fff;
 }
+
+/* Modos de juego */
+.mode-desc { font-size: .9rem; line-height: 1.4; }
+.mode-setup-map { height: 280px; border-radius: 12px; overflow: hidden; }
+.mode-point-buttons { display: flex; gap: 8px; }
+.mode-point-buttons button { flex: 1; }
+.mode-marker { font-size: 26px; line-height: 1; }
+.role-badge { margin-left: 6px; padding: 2px 7px; border-radius: 6px; background: #7b3fc4; color: #fff; font-size: .72rem; font-weight: 800; }
+.mode-hud { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; font-weight: 700; font-size: .9rem; }
