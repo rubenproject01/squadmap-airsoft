@@ -11,9 +11,16 @@ function arenasPlugin(dir = "public/Fields") {
     load(id) {
       if (id !== "\0" + ID) return null;
       const files = fs.readdirSync(dir);
-      const layer = (file) => files.includes(file)
-        ? `./Fields/${encodeURIComponent(file)}`
-        : { type: "FeatureCollection", features: [] };
+      // Cada capa conserva sus objetos y propiedades; se descartan los vacíos.
+      const read = (file) => {
+        this.addWatchFile(`${dir}/${file}`);
+        return JSON.parse(fs.readFileSync(`${dir}/${file}`, "utf8").replace(/^\uFEFF/, ""));
+      };
+      const layer = (file) => ({
+        type: "FeatureCollection",
+        features: (files.includes(file) ? read(file).features : [])
+          .filter((f) => f.geometry?.coordinates?.flat(Infinity).length),
+      });
       const arenas = files
         .filter((f) => /^Arena_.+\.geojson$/.test(f))
         .sort()
