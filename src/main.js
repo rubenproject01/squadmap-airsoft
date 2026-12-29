@@ -5,6 +5,8 @@ import maplibregl from "maplibre-gl";
 import { FIELD, ARENAS, selectArena } from "./field.js";
 import { MODES, getMode } from "./modes/index.js";
 import { createModeSetup } from "./modes/setup.js";
+import { normalizeCode, formatCode } from "./modes/bomb.js";
+import { beep, siren } from "./modes/alarm.js";
 import { createSoloPlan } from "./solo-plan.js";
 import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
 import {
@@ -1105,7 +1107,8 @@ updateGameCaptainPlanRoute();
     $("gps-status").textContent = "Conectando partida…";
     await publishPresence();
     $("gps-status").textContent = "Iniciando GPS…";
-    startGps();
+    if (getMode(state.lobbyInfo?.mode).noGps) $("gps-status").textContent = "No se usa en este modo";
+    else startGps();
     toast("Has entrado en la partida.");
   } catch (e) {
     console.error("Error iniciando partida:", e);
@@ -2260,6 +2263,9 @@ async function applyGameSettings(game) {
 // ---- Reglas del modo durante la partida (cada modo está en src/modes) ----
 let matchTimer = null;
 let matchMarkers = [];
+let matchUnsub = null;
+let wakeLock = null;
+let modeAction = null;
 function clearModeMarkers() {
   matchMarkers.forEach((marker) => marker.remove());
   matchMarkers = [];
@@ -2267,7 +2273,9 @@ function clearModeMarkers() {
 // Puntos del modo: solo los ve el equipo del jugador especial.
 function showModeMarkers(map, info, role, lobby) {
   clearModeMarkers();
-  if (!map || !role || lobby?.[role]?.team !== state.team) return;
+  if (!map || !info) return;
+  // Si el modo tiene un jugador especial, solo su equipo ve los puntos.
+  if (getMode(info.mode).role && (!role || lobby?.[role]?.team !== state.team)) return;
   for (const p of getMode(info?.mode).points || []) {
     const at = info.modeConfig?.[p.key];
     if (!at) continue;
@@ -2278,11 +2286,122 @@ function showModeMarkers(map, info, role, lobby) {
     matchMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map));
   }
 }
+async function showGameCodes(game) {
+  try {
+    const secrets = (await get(dbRef(`games/${game}/secrets`))).val();
+    if (!secrets || state.adminGame !== game) return;
+    $("admin-game-codes").textContent = [
+      `BOMBA: ${formatCode(secrets.bombCode)}`,
+      ...Object.keys(secrets.zones).map((code, i) => `ZONA ${i + 1}: ${formatCode(code)}`),
+    ].join("\n");
+    $("admin-game-codes").classList.remove("hidden");
+  } catch (e) {
+    toast(`No se pudieron leer los códigos: ${e.message}`);
+  }
+}
+// Activar o desactivar por GPS: hay que mantener el botón pulsado.
+let holdTimer = null;
+function cancelHold() {
+  clearInterval(holdTimer);
+  holdTimer = null;
+  if (modeAction) $("mode-action-btn").textContent = modeAction.label;
+}
+function startHold() {
+  if (!modeAction?.hold || holdTimer) return;
+  const { hold, zone, path } = modeAction;
+  const end = Date.now() + hold * 1000;
+  const game = state.game;
+  const step = async () => {
+    if (state.game !== game || state.dead || modeAction?.zone !== zone) return cancelHold();
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (left > 0) {
+      $("mode-action-btn").textContent = `No sueltes… ${left}`;
+      return;
+    }
+    cancelHold();
+    if (!navigator.onLine) return toast("Sin conexión. Busca cobertura y repite.");
+    try {
+      await runTransaction(dbRef(`games/${game}/${path}`), (current) => {
+        if (current) return;
+        return { at: serverTimestamp(), uid: state.uid, name: state.name || "Jugador", zone };
+      }, { applyLocally: false });
+    } catch (e) {
+      toast(`No se pudo completar: ${e.message}`);
+    }
+  };
+  holdTimer = setInterval(step, 200);
+  step();
+}
+$("mode-action-btn").addEventListener("pointerdown", startHold);
+for (const type of ["pointerup", "pointerleave", "pointercancel"]) {
+  $("mode-action-btn").addEventListener(type, cancelHold);
+}
+$("mode-action-btn").addEventListener("contextmenu", (e) => e.preventDefault());
+
+function openCodeDialog() {
+  if (!modeAction?.fields) return;
+  const action = modeAction;
+  $("code-dialog-title").textContent = action.label;
+  $("code-dialog-status").textContent = "";
+  $("code-dialog-fields").replaceChildren(...action.fields.map((field) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    Object.assign(input, { maxLength: 12, autocomplete: "off", autocapitalize: "characters", spellcheck: false });
+    input.dataset.key = field.key;
+    label.append(field.label, input);
+    return label;
+  }));
+  $("code-dialog-confirm").onclick = () => submitCodes(action);
+  $("code-dialog").showModal();
+}
+async function submitCodes(action) {
+  const game = state.game;
+  const status = $("code-dialog-status");
+  const codes = Object.fromEntries([...$("code-dialog-fields").querySelectorAll("input")]
+    .map((input) => [input.dataset.key, normalizeCode(input.value)]));
+  if (Object.values(codes).some((code) => code.length !== 8)) {
+    status.textContent = "Cada código tiene 8 caracteres.";
+    return;
+  }
+  if (!navigator.onLine) {
+    status.textContent = "Sin conexión. Busca cobertura y vuelve a intentarlo.";
+    return;
+  }
+  $("code-dialog-confirm").disabled = true;
+  status.textContent = "Comprobando…";
+  try {
+    // Nadie puede leer los intentos; Firebase los compara con los códigos secretos.
+    await set(dbRef(`games/${game}/bombAttempts/${state.uid}`), codes);
+    // Sin aplicar en local: nada cambia hasta que el servidor lo acepta.
+    await runTransaction(dbRef(`games/${game}/${action.path}`), (current) => {
+      if (current) return;
+      return { at: serverTimestamp(), uid: state.uid, name: state.name || "Jugador" };
+    }, { applyLocally: false });
+    $("code-dialog").close();
+  } catch (e) {
+    status.textContent = /permission/i.test(e.message)
+      ? "Código incorrecto o acción no permitida."
+      : e.message;
+  } finally {
+    $("code-dialog-confirm").disabled = false;
+  }
+}
+$("mode-action-btn").addEventListener("click", openCodeDialog);
+$("code-dialog-cancel").addEventListener("click", () => $("code-dialog").close());
+
 function stopMatch() {
+  cancelHold();
   clearInterval(matchTimer);
   matchTimer = null;
   state.match = null;
   state.teamStatus = null;
+  matchUnsub?.();
+  matchUnsub = null;
+  wakeLock?.release().catch(() => {});
+  wakeLock = null;
+  $("mode-action-btn").classList.add("hidden");
+  $("mode-hud").classList.remove("alert");
+  if ($("code-dialog").open) $("code-dialog").close();
   clearModeMarkers();
   $("mode-hud").classList.add("hidden");
 }
@@ -2298,24 +2417,51 @@ async function startMatch(game) {
     startedAt: Number(info?.startedAt) || 0, arrived: false,
   };
   showModeMarkers(state.map, info, role, lobby);
-  const hud = !!(mode.objective && role && lobby?.[role]);
+  const hud = !!mode.objective && (!mode.role || !!lobby?.[role]);
   $("mode-hud").classList.toggle("hidden", !hud);
-  if (hud) {
-    $("mode-objective").textContent = mode.objective({
-      uid: state.uid, role, myTeam: state.team,
-      roleTeam: lobby[role].team, roleName: lobby[role].name,
-    });
-  }
-  const tick = () => {
-    const { config, startedAt } = state.match;
-    if (!config.durationMin || !startedAt) return;
-    const left = Math.max(0, Math.ceil((startedAt + config.durationMin * 60000 - serverNow()) / 1000));
+  const render = () => {
+    const match = state.match;
+    if (!match) return;
+    const context = {
+      uid: state.uid, role, myTeam: state.team, config: match.config, bomb: match.bomb,
+      roleTeam: lobby?.[role]?.team, roleName: lobby?.[role]?.name, startedAt: match.startedAt,
+      position: state.currentLocation,
+    };
+    if (hud) $("mode-objective").textContent = mode.objective(context);
+    modeAction = state.dead || state.gameOver ? null : mode.action?.(context) || null;
+    $("mode-action-btn").classList.toggle("hidden", !modeAction);
+    if (holdTimer && !modeAction?.hold) cancelHold(); // salió de la zona o murió
+    if (!holdTimer) {
+      $("mode-action-btn").textContent = modeAction?.label || "";
+      $("mode-action-btn").disabled = !!modeAction?.disabled;
+    }
+    const armed = !!match.bomb?.armed && !match.bomb?.defused && !state.gameOver;
+    $("mode-hud").classList.toggle("alert", armed);
+    if (!match.config.durationMin || !match.startedAt) return;
+    const end = mode.deadline?.(context) ?? match.startedAt + match.config.durationMin * 60000;
+    const left = Math.max(0, Math.ceil((end - serverNow()) / 1000));
     $("mode-timer").textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    if (armed && left && left <= 30) beep();
     if (!left) checkGameWinner().catch(console.error);
   };
   $("mode-timer").textContent = "";
-  matchTimer = setInterval(tick, 1000);
-  tick();
+  matchTimer = setInterval(render, 1000);
+  if (mode.action) {
+    // La alarma necesita la app abierta: intentar que la pantalla no se apague.
+    navigator.wakeLock?.request("screen").then((lock) => { wakeLock = lock; }).catch(() => {});
+    matchUnsub = onValue(dbRef(`games/${game}/bomb`), (snap) => {
+      if (!state.match) return;
+      const before = state.match.bomb;
+      state.match.bomb = snap.val() || {};
+      if (state.match.bomb.armed && !state.match.bomb.defused && !before?.armed) {
+        siren();
+        toast("💣 ¡Bomba activada!");
+      }
+      render();
+      checkGameWinner().catch(console.error);
+    }, (e) => toast(`Error leyendo la bomba: ${e.message}`));
+  }
+  render();
   checkGameWinner().catch(console.error);
 }
 for (const [id, options] of [
@@ -4627,6 +4773,8 @@ async function createGame() {
       [`games/${g}/info/mode`]: $("new-game-mode").value,
     };
     if (modeConfig) changes[`games/${g}/info/modeConfig`] = modeConfig;
+    const secrets = getMode($("new-game-mode").value).createSecrets?.(modeConfig);
+    if (secrets) changes[`games/${g}/secrets`] = secrets;
     // Las reglas impiden tener dos partidas abiertas a la vez.
     if (state.uid !== ADMIN_UID) changes[`organizerActiveGame/${state.uid}`] = g;
     await update(dbRef(), changes);
@@ -4651,6 +4799,7 @@ async function watchAdminGame() {
   $("admin-captains").innerHTML = "";
   $("admin-game-status").textContent = "";
   $("admin-game-settings").textContent = "";
+  $("admin-game-codes").classList.add("hidden");
   $("close-game-btn").classList.add("hidden");
   renderAdminGame();
   if (!g) return;
@@ -4660,6 +4809,7 @@ async function watchAdminGame() {
     if (info.exists()) {
       $("admin-game-settings").textContent = settingsLabel(info.val());
       state.adminMode = info.val().mode;
+      if (getMode(state.adminMode).createSecrets) showGameCodes(g);
       state.adminGameUnsubs.push(onValue(dbRef(`games/${g}/vip`), (s) => {
         state.adminVip = s.val();
         renderAdminGame();

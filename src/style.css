@@ -1155,3 +1155,12 @@ dialog.game-result-dialog[open] {
 .role-badge { margin-left: 6px; padding: 2px 7px; border-radius: 6px; background: #7b3fc4; color: #fff; font-size: .72rem; font-weight: 800; }
 .mode-hud { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; font-weight: 700; font-size: .9rem; }
 .role-badge { white-space: nowrap; flex-shrink: 0; }
+.mode-hud.alert { background: #c62828; color: #fff; border-radius: 10px; }
+.mode-action { margin: 6px 0; }
+.code-dialog { width: min(90vw, 360px); border: 0; border-radius: 16px; padding: 20px; background: #17251f; color: #fff; }
+.code-dialog input { text-transform: uppercase; letter-spacing: 3px; font-size: 1.2rem; }
+.code-dialog button { width: 100%; margin-top: 8px; }
+.game-codes { white-space: pre-line; font-family: monospace; font-size: 1rem; user-select: all; }
+.mode-point-buttons { flex-wrap: wrap; }
+.mode-point-buttons button { min-width: 40%; }
+.mode-action { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
