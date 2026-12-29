@@ -4,6 +4,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
   let points = {};
   let markers = [];
   box.innerHTML = `
+    <div data-fields></div>
     <label data-time>Tiempo para la misión (minutos)<input type="number" inputmode="numeric"></label>
     <label data-radius>Radio de llegada<select></select></label>
     <div data-points><div class="mode-point-buttons"></div>
@@ -11,23 +12,43 @@ export function createModeSetup({ maplibregl, box, toast }) {
       <div class="mode-setup-map"></div></div>`;
   const q = (s) => box.querySelector(s);
   const time = q("[data-time] input");
-  const radius = q("select");
+  const radius = q("[data-radius] select");
+
+  const values = () => Object.fromEntries(
+    [...box.querySelectorAll("[data-key]")].map((s) => [s.dataset.key, s.value]));
+  // Un campo, el radio o un punto pueden depender de lo elegido ("when").
+  const visible = (item) => !!item &&
+    Object.entries(item.when || {}).every(([key, value]) => values()[key] === value);
+  const activePoints = () => (mode?.points || []).filter(visible);
+
+  function apply() {
+    for (const field of mode.fields || []) {
+      box.querySelector(`[data-key="${field.key}"]`).parentElement.classList.toggle("hidden", !visible(field));
+    }
+    q("[data-radius]").classList.toggle("hidden", !visible(mode.radius));
+    const list = activePoints();
+    q("[data-points]").classList.toggle("hidden", !list.length);
+    if (!list.length) return;
+    active = list.some((p) => p.key === active) ? active : list[0].key;
+    showArena();
+    draw();
+  }
 
   function draw() {
     markers.forEach((m) => m.remove());
     markers = [];
-    for (const p of mode?.points || []) {
+    for (const p of activePoints()) {
       if (!points[p.key]) continue;
       const el = document.createElement("span");
       el.className = "mode-marker";
       el.textContent = p.icon;
       markers.push(new maplibregl.Marker({ element: el }).setLngLat(points[p.key]).addTo(map));
     }
-    q(".mode-point-buttons").replaceChildren(...(mode?.points || []).map((p) => {
+    q(".mode-point-buttons").replaceChildren(...activePoints().map((p) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = p.key === active ? "primary" : "quiet";
-      b.textContent = `${p.icon} ${p.label}${points[p.key] ? " ✓" : ""}`;
+      b.textContent = `${p.icon} ${p.label}${points[p.key] ? " ✓" : p.optional ? " (opc.)" : ""}`;
       b.onclick = () => { active = p.key; draw(); };
       return b;
     }));
@@ -43,7 +64,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
       });
       map.on("click", ({ lngLat }) => {
         points[active] = { lng: lngLat.lng, lat: lngLat.lat };
-        active = mode.points.find((p) => !points[p.key])?.key || active;
+        active = activePoints().find((p) => !points[p.key])?.key || active;
         draw();
       });
       map.on("load", () => {
@@ -69,21 +90,34 @@ export function createModeSetup({ maplibregl, box, toast }) {
       mode = nextMode;
       arena = nextArena;
       active = mode.points?.[0].key;
-      box.classList.toggle("hidden", !mode.duration && !mode.points);
+      box.classList.toggle("hidden", !mode.duration && !mode.points && !mode.fields);
+      q("[data-fields]").replaceChildren(...(mode.fields || []).map((field) => {
+        const label = document.createElement("label");
+        const select = document.createElement("select");
+        select.dataset.key = field.key;
+        select.replaceChildren(...field.options.map(([value, text]) => new Option(text, value)));
+        select.value = field.default;
+        select.addEventListener("change", apply);
+        label.append(field.label, select);
+        return label;
+      }));
       q("[data-time]").classList.toggle("hidden", !mode.duration);
-      q("[data-radius]").classList.toggle("hidden", !mode.radius);
-      q("[data-points]").classList.toggle("hidden", !mode.points);
       if (mode.duration) Object.assign(time, { min: mode.duration.min, max: mode.duration.max, value: mode.duration.default });
       if (mode.radius) {
         radius.replaceChildren(...mode.radius.options.map((m) => new Option(`${m} metros`, m)));
         radius.value = mode.radius.default;
       }
-      if (mode.points) { showArena(); draw(); }
+      apply();
     },
     // Devuelve la configuración, null si el modo no la tiene o false si está incompleta.
     getConfig() {
       if (!mode.duration && !mode.points) return null;
       const config = {};
+      for (const field of (mode.fields || []).filter(visible)) {
+        const select = box.querySelector(`[data-key="${field.key}"]`);
+        const value = select.value;
+        config[select.dataset.key] = Number.isNaN(Number(value)) ? value : Number(value);
+      }
       if (mode.duration) {
         const minutes = Number(time.value);
         if (!(minutes >= mode.duration.min && minutes <= mode.duration.max)) {
@@ -92,8 +126,9 @@ export function createModeSetup({ maplibregl, box, toast }) {
         }
         config.durationMin = minutes;
       }
-      if (mode.radius) config.radius = Number(radius.value);
-      for (const p of mode.points || []) {
+      if (visible(mode.radius)) config.radius = Number(radius.value);
+      for (const p of activePoints()) {
+        if (!points[p.key] && p.optional) continue;
         if (!points[p.key]) { toast(`Marca en el mapa: ${p.label}.`); return false; }
         config[p.key] = points[p.key];
       }
