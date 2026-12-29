@@ -1,4 +1,4 @@
-const CACHE = "squadmap-shell-v23-bomba-gps";
+const CACHE = "squadmap-shell-v24-avisos";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest"];
 
 self.addEventListener("install", event => {
