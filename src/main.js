@@ -1145,9 +1145,7 @@ updateGameCaptainPlanRoute();
   updateSquadAliveBanner();
   applySquadTheme();
   updateGameHeading();
-  $("leave-btn").textContent = state.dead ? "Muerto ✓" : "Muerto";
-  $("leave-btn").classList.toggle("death-confirmed", state.dead);
-  $("leave-btn").disabled = state.dead;
+  refreshDeathButton();
   $("enemy-mark-btn").disabled = state.dead;
   $("help-mark-btn").disabled = state.dead;
   updateCaptainOrderControls();
@@ -1314,6 +1312,12 @@ function subscribeGame() {
       state.teamStatus = s.val() || {};
       checkGameWinner().catch((e) => console.error("No se pudo comprobar el ganador:", e));
     }, (e) => toast(`Error leyendo estado de equipos: ${e.message}`)),
+  );
+  state.gameUnsubs.push(
+    onValue(dbRef(`games/${g}/surrender`), (s) => {
+      state.surrender = s.val();
+      checkGameWinner().catch((e) => console.error("No se pudo cerrar por rendición:", e));
+    }, (e) => console.warn("Rendición:", e.message)),
   );
   state.gameUnsubs.push(
     onValue(dbRef(`games/${g}/result`), (s) => {
@@ -2647,6 +2651,8 @@ $("mic-btn").addEventListener("click", () => {
 });
 
 function stopMatch() {
+  state.surrender = null;
+  cancelSurrenderHold();
   setVoice(false);
   cancelHold();
   clearInterval(matchTimer);
@@ -3702,6 +3708,14 @@ function ensureSquadAliveBanner() {
     updateOffscreenIndicators();
   }).observe(banner);
 }
+const isOwnCaptain = () => state.started && state.captains?.[state.team] === state.uid;
+// El capitán conserva el botón activo aunque haya muerto, para poder rendirse.
+function refreshDeathButton() {
+  const button = $("leave-btn");
+  button.textContent = state.dead ? "Muerto ✓" : "Muerto";
+  button.classList.toggle("death-confirmed", !!state.dead);
+  button.disabled = state.gameOver || (state.dead && !isOwnCaptain());
+}
 function updateCaptainDeathAlert() {
   const container = state.map?.getContainer();
   if (!container) return;
@@ -4477,11 +4491,14 @@ async function checkGameWinner() {
     ])
   );
 
-  // No finalizar si falta alguno de los equipos.
-  if (teams.some(team => rosters[team].length === 0)) return;
+  // Una rendición decide la partida en cualquier modo.
+  const surrendered = state.surrender?.team;
+  if (!surrendered && teams.some(team => rosters[team].length === 0)) return;
 
   if (!state.match) return;
-  const outcome = state.match.mode.evaluate({ ...state.match, rosters, now: serverNow() });
+  const outcome = surrendered
+    ? { winnerTeam: surrendered === "red" ? "blue" : "red", reason: "Rendición del capitán" }
+    : state.match.mode.evaluate({ ...state.match, rosters, now: serverNow() });
   if (!outcome) return;
   const { winnerTeam, reason } = outcome;
 
@@ -4672,9 +4689,7 @@ function applyLocalDeathState() {
   }
   updateGameHeading();
   $("gps-status").textContent = "Estás muerto";
-  $("leave-btn").textContent = "Muerto ✓";
-  $("leave-btn").classList.add("death-confirmed");
-  $("leave-btn").disabled = true;
+  refreshDeathButton();
   $("enemy-mark-btn").disabled = true;
   $("help-mark-btn").disabled = true;
 }
@@ -5547,7 +5562,38 @@ $("back-from-team-btn").addEventListener("click", () => {
   state.game = "";
   showOnly("setup-panel");
 });
-$("leave-lobby-btn").addEventListener("click", () => leaveGame());
+async function quitLobby() {
+  const { game, team, uid } = state;
+  const button = $("leave-lobby-btn");
+  button.disabled = true;
+  try {
+    const status = (await get(dbRef(`games/${game}/info/status`))).val();
+    if (status === "waiting" && team && state.lobby?.[uid]) {
+      const wasCaptain = state.captains?.[team] === uid;
+      // Dejar de escuchar antes, para no recibir el aviso de "ya no perteneces".
+      unsub(state.lobbyUnsubs);
+      if (squadUnsub) {
+        squadUnsub();
+        squadUnsub = null;
+      }
+      const drop = (path) => remove(dbRef(`games/${game}/${path}`))
+        .catch((e) => console.warn(`Salida (${path}):`, e.message));
+      if (wasCaptain) {
+        await drop(`startConfirmations/${team}`);
+        await drop(`captains/${team}`);
+      }
+      await drop(`teamStatus/${team}/${uid}`);
+      await remove(dbRef(`games/${game}/lobby/${uid}`));
+    }
+    await leaveGame();
+  } catch (e) {
+    toast(`No se pudo salir de la partida: ${e.message}`);
+    enterLobby();
+  } finally {
+    button.disabled = false;
+  }
+}
+$("leave-lobby-btn").addEventListener("click", quitLobby);
 $("open-squads-screen-btn").addEventListener("click", () => showLobbyScreen("squads"));
 $("open-plan-screen-btn").addEventListener("click", () => showLobbyScreen("plan"));
 $("back-from-squads-screen-btn").addEventListener("click", () => showLobbyScreen("home"));
@@ -5555,7 +5601,52 @@ $("back-from-plan-screen-btn").addEventListener("click", () => {
   // Volver a la pantalla principal no modifica ni elimina el plan táctico.
   showLobbyScreen("home");
 });
-$("leave-btn").addEventListener("click", confirmDeath);
+const SURRENDER_HOLD_MS = 3000;
+let surrenderTimer = null;
+let pressedAt = 0;
+let skipDeathClick = false;
+function cancelSurrenderHold() {
+  if (!surrenderTimer) return;
+  clearInterval(surrenderTimer);
+  surrenderTimer = null;
+  // Una pulsación larga soltada antes de tiempo no cuenta como «Muerto».
+  skipDeathClick = Date.now() - pressedAt > 700;
+  refreshDeathButton();
+}
+async function surrenderTeam() {
+  const { game, team, uid } = state;
+  if (!confirm("¿Rendir a TODO tu equipo? Perderéis la partida.")) return;
+  if (!navigator.onLine) return toast("Sin conexión. Busca cobertura y repite.");
+  try {
+    await set(dbRef(`games/${game}/surrender`), { team, uid, at: serverTimestamp() });
+  } catch (e) {
+    toast(`No se pudo registrar la rendición: ${e.message}`);
+  }
+}
+$("leave-btn").addEventListener("pointerdown", () => {
+  skipDeathClick = false;
+  if (!isOwnCaptain() || state.gameOver || surrenderTimer) return;
+  pressedAt = Date.now();
+  surrenderTimer = setInterval(() => {
+    const left = Math.ceil((pressedAt + SURRENDER_HOLD_MS - Date.now()) / 1000);
+    if (left > 0) {
+      if (Date.now() - pressedAt > 700) $("leave-btn").textContent = `Rendición… ${left}`;
+      return;
+    }
+    clearInterval(surrenderTimer);
+    surrenderTimer = null;
+    skipDeathClick = true;
+    refreshDeathButton();
+    surrenderTeam();
+  }, 100);
+});
+for (const type of ["pointerup", "pointerleave", "pointercancel"]) {
+  $("leave-btn").addEventListener(type, cancelSurrenderHold);
+}
+$("leave-btn").addEventListener("click", () => {
+  if (skipDeathClick) skipDeathClick = false;
+  else confirmDeath(); // no hace nada si ya estás muerto
+});
 $("game-result-close").addEventListener("click", () => $("game-result-dialog").close());
 $("show-admin-btn").addEventListener("click", () =>
   showOnly("admin-login-panel"),

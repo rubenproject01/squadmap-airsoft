@@ -1276,3 +1276,4 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .stats-table th, .stats-table td { padding: 8px 4px; border-bottom: 1px solid #ffffff20; text-align: right; }
 .stats-table th:first-child, .stats-table td:first-child { text-align: left; }
 .stats-table th { font-weight: 600; opacity: .7; }
+#leave-btn { touch-action: none; }
