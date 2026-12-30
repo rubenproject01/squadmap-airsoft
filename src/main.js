@@ -3661,6 +3661,11 @@ function ensureSquadAliveBanner() {
   banner.setAttribute("aria-live", "polite");
   banner.innerHTML = `<span class="squad-alive-banner-content"></span>`;
   container.appendChild(banner);
+  // La franja del banner no cuenta como mapa: allí los iconos se recortan.
+  new ResizeObserver(() => {
+    container.style.setProperty("--banner-h", `${banner.offsetHeight}px`);
+    updateOffscreenIndicators();
+  }).observe(banner);
 }
 function updateCaptainDeathAlert() {
   const container = state.map?.getContainer();
@@ -4207,7 +4212,10 @@ const marginY = 22;
 
 const centerX = width / 2;
 const centerY = height / 2;
-const mapRect = container.getBoundingClientRect();
+// El área visible empieza debajo del banner.
+const box = container.getBoundingClientRect();
+const bannerH = container.querySelector(".squad-alive-banner")?.offsetHeight || 0;
+const mapRect = { left: box.left, right: box.right, top: box.top + bannerH, bottom: box.bottom };
 const candidates = [];
 
   for (const [id, marker] of state.markers.entries()) {

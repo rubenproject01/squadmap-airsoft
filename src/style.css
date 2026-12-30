@@ -1210,3 +1210,23 @@ input[hidden] { display: none; }
 
 .mic-icon { width: 32px; height: 32px; min-height: 32px; font-size: 15px; }
 .mic-icon:not(.on)::after { left: 6px; right: 6px; height: 2px; }
+
+/* Mapa e iconos se recortan bajo el banner; las miniaturas no */
+#map .maplibregl-canvas-container {
+  clip-path: polygon(0 var(--banner-h, 0px), 9999px var(--banner-h, 0px), 9999px 9999px, 0 9999px);
+}
+
+/* Capitán: botones un 20 % más bajos */
+.plan-game-squad-button { min-height: 43px; padding: 3px; gap: 1px; }
+.plan-game-squad-button .squad-badge-icon { width: 18px; height: 20px; }
+.plan-tactical-action { min-height: 50px; padding: 3px 2px; }
+.plan-tactical-action svg { height: 22px; }
+.plan-history-buttons button { min-height: 27px; padding-top: 1px; padding-bottom: 1px; }
+.plan-history-buttons button span { font-size: 19px; }
+.plan-squad-tab { min-height: 35px; padding: 5px; }
+.squad-order-btn { height: 35px; min-height: 35px; }
+@media (max-width: 520px) { .plan-tactical-action { padding: 3px 2px; } }
+
+/* Mi posición, Ayuda y Enemigo: un 10 % más bajos */
+.map-actions button { height: 40px; min-height: 40px; padding-top: 3px; padding-bottom: 3px; }
+
