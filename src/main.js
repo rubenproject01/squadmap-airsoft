@@ -1245,7 +1245,7 @@ function announceNewRoute(plans) {
   const mine = squadFor(state.uid);
   if (routeTargets && !state.dead && !state.gameOver &&
       targets[mine] && targets[mine] !== routeTargets[mine]) {
-    announce(squadName(mine));
+    announce(`${squadName(mine)}, move to your position.`);
     toast(`Nueva ruta para ${squadName(mine)}.`);
   }
   routeTargets = targets;
@@ -1253,6 +1253,7 @@ function announceNewRoute(plans) {
 function subscribeGame() {
   unsub(state.gameUnsubs);
   routeTargets = null;
+  holdAckSeen.clear();
 
   const g = state.game;
   state.teamPlayerData = {};
@@ -3790,6 +3791,19 @@ function isHoldPointAcknowledged(squad, number, point) {
   });
 }
 
+// Última situación conocida de cada posición de mi escuadrón, para avisar
+// solo cuando pasa de intermitente a fija.
+const holdAckSeen = new Map();
+function announceHolding(squad, key, acknowledged) {
+  if (squad !== squadFor(state.uid)) return;
+  // Sin datos del equipo todavía no se sabe si ya estaba confirmada.
+  if (!Object.keys(state.teamPlayerData || {}).length) return;
+  if (holdAckSeen.get(key) === false && acknowledged && !state.dead && !state.gameOver) {
+    announce(`${squadName(squad)}, holding position.`);
+  }
+  holdAckSeen.set(key, acknowledged);
+}
+
 function refreshHoldAnchorAcknowledgements() {
   for (const [id, marker] of state.markers.entries()) {
     if (!id.startsWith("captain-plan-hold-")) continue;
@@ -3799,6 +3813,7 @@ function refreshHoldAnchorAcknowledgements() {
     const point = { lat: Number(el.dataset.holdLat), lng: Number(el.dataset.holdLng) };
     const active = el.dataset.inactive !== "true";
     const acknowledged = active && isHoldPointAcknowledged(squad, number, point);
+    if (active) announceHolding(squad, `${squad}:${number}:${point.lat},${point.lng}`, acknowledged);
     el.classList.toggle("hold-anchor-active", active);
     el.classList.toggle("hold-anchor-acknowledged", acknowledged);
     el.classList.toggle("hold-anchor-awaiting", active && !acknowledged);
