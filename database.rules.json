@@ -227,6 +227,15 @@
         ".read": "auth !== null && auth.uid === $uid",
         ".write": "auth !== null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('createGame').val() === true && auth.uid === $uid && newData.isString() && (!data.exists() || !root.child('games').child(data.val()).exists() || root.child('games').child(data.val()).child('info').child('status').val() === 'closed') && !root.child('games').child(newData.val()).exists() && newData.parent().parent().child('games').child(newData.val()).child('info').child('createdBy').val() === auth.uid"
       }
+    },
+    "gameHistory": {
+      ".read": "auth !== null && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || root.child('profiles').child(auth.uid).child('active').val() === true)",
+      "$game": {
+        "$ended": {
+          ".write": "auth !== null && !data.exists() && (auth.uid === 'iEnHEWE4qNd7yFYEnJV9seoeQpp2' || (root.child('profiles').child(auth.uid).child('active').val() === true && root.child('games').child($game).child('lobby').child(auth.uid).exists())) && root.child('games').child($game).child('result').exists()",
+          ".validate": "newData.hasChildren(['mode','endedAt','durationMs','winnerTeam','players']) && newData.child('endedAt').val() === root.child('games').child($game).child('result').child('endedAt').val() && newData.child('winnerTeam').val() === root.child('games').child($game).child('result').child('winnerTeam').val()"
+        }
+      }
     }
   }
 }
