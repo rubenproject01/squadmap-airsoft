@@ -11,15 +11,15 @@ const hours = (ms) => {
   const minutes = Math.round(ms / 60000);
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
-// Cada fila es { cells, low }: en verde cuando tu dato es menor que el del resto.
+// Cada fila es { cells, better }: en verde cuando tu dato es mejor (mayor) que el del resto.
 const table = (headers, rows) => `<table class="stats-table"><thead><tr>${
   headers.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
-  rows.map(({ cells, low }) => `<tr${low ? ' class="stats-low"' : ""}>${
+  rows.map(({ cells, better }) => `<tr${better ? ' class="stats-better"' : ""}>${
     cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")
 }</tbody></table>`;
 // Se compara lo que se ve (redondeado), y solo si existen los dos datos.
-const lower = (mine, rest, format) =>
-  mine !== null && rest !== null && format(mine) !== format(rest) && mine < rest;
+const higher = (mine, rest, format) =>
+  mine !== null && rest !== null && format(mine) !== format(rest) && mine > rest;
 export function createStatsView({ arenas, modes, box, status }) {
   box.innerHTML = `<div class="stats-filters">
       <label>Arena<select data-arena></select></label>
@@ -44,11 +44,11 @@ export function createStatsView({ arenas, modes, box, status }) {
     });
     const detail = (label, m) => ({
       cells: [label, m.mine === null ? "" : m.count, pct(m.mine), pct(m.rest)],
-      low: lower(m.mine, m.rest, pct),
+      better: higher(m.mine, m.rest, pct),
     });
     const special = (label, m) => ({
       cells: [label, m.mine === null ? "" : `${pct(m.mine)} (${m.count}/${m.total})`, pct(m.rest)],
-      low: lower(m.mine, m.rest, pct),
+      better: higher(m.mine, m.rest, pct),
     });
     const title = (text) => `<h2 class="stats-title">${text}</h2>`;
     q("[data-results]").innerHTML = `
@@ -57,15 +57,15 @@ export function createStatsView({ arenas, modes, box, status }) {
       ${title("Resumen")}
       ${table(["Detalle", "Tú", "%", "% Resto"], [
         detail("Ganadas", s.wins),
-        detail("Sobrevividas", s.survived),
-        detail("Partidas como capitán", s.captain),
         detail("Ganadas como capitán", s.captainWins),
+        detail("Sobrevividas", s.survived),
+        detail("Sobrevividas como capitán", s.captainSurvived),
       ])}
       ${title("Tiempo supervivencia")}
       ${s.modes.length ? table(["Modo", "Partidas", "Tú", "Resto"],
         s.modes.map((m) => ({
           cells: [esc(m.name), m.played || "", clock(m.mine), clock(m.rest)],
-          low: lower(m.mine, m.rest, clock),
+          better: higher(m.mine, m.rest, clock),
         }))) : "<p class=\"muted\">Sin partidas todavía.</p>"}
       ${title("Datos del modo de juego")}
       ${table(["Métrica", "Tú", "Resto"], [
@@ -74,7 +74,7 @@ export function createStatsView({ arenas, modes, box, status }) {
         special("Sobrevives siendo VIP", s.vipSurvived),
         special("Asesinando al VIP", s.vipKilled),
       ])}
-      <h2>Top 10 compañeros</h2>
+      ${title("Top 10 compañeros")}
       ${s.mates.length ? table(["Jugador", "Juntos", "Victorias", "Tu superv."],
         s.mates.map((m, i) => ({ cells: [`${i + 1}. ${esc(m.name)}`, m.together,
           pct(m.wins / m.together), pct(m.survived / m.together)] })))

@@ -1280,7 +1280,11 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 
 /* Estadísticas: filtros juntos, títulos amarillos y filas en verde */
 .stats-filters label { margin: 0; }
-.stats-title { color: #d6a943; }
+#stats-status { margin: 0; min-height: 0; }
+.stats-filters select, .stats-filters input { height: 23px; min-height: 0; margin-top: 3px; padding: 0 8px; border-radius: 7px; }
+.stats-title { color: #d6a943; margin: 20px 0 2px; }
+.stats-title + .stats-table th { padding-top: 4px; }
+.stats-title + .muted { margin-top: 4px; }
 .stats-summary { line-height: 1.35; }
-.stats-table tr.stats-low td { color: #4ade80; }
+.stats-table tr.stats-better td { color: #4ade80; }
 

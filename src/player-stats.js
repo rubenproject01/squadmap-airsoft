@@ -63,7 +63,7 @@ export async function loadHistory() {
 }
 
 const emptyPlayer = () => ({
-  played: 0, timeMs: 0, wins: 0, survived: 0, captain: 0, captainWins: 0,
+  played: 0, timeMs: 0, wins: 0, survived: 0, captain: 0, captainWins: 0, captainSurvived: 0,
   attack: 0, armed: 0, defend: 0, defused: 0, asVip: 0, vipSurvived: 0, vsVip: 0, vipKilled: 0,
   modes: {},
 });
@@ -91,6 +91,7 @@ export function computeStats(history, uid, { arena = "", mode = "", from = 0, to
       s.survived += p.alive;
       s.captain += p.captain;
       s.captainWins += p.captain && won;
+      s.captainSurvived += p.captain && p.alive;
       const m = (s.modes[g.mode] ||= { played: 0, survivalMs: 0 });
       m.played++;
       m.survivalMs += p.survivalMs;
@@ -133,6 +134,7 @@ export function computeStats(history, uid, { arena = "", mode = "", from = 0, to
     survived: metric("survived", "played"),
     captain: metric("captain", "played"),
     captainWins: metric("captainWins", "captain"),
+    captainSurvived: metric("captainSurvived", "captain"),
     modes: modeNames.map((name) => ({
       name,
       played: mine.modes[name]?.played || 0,
