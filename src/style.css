@@ -1230,3 +1230,21 @@ input[hidden] { display: none; }
 /* Mi posición, Ayuda y Enemigo: un 10 % más bajos */
 .map-actions button { height: 40px; min-height: 40px; padding-top: 3px; padding-bottom: 3px; }
 
+/* Micrófono y estado de conexión con la misma altura */
+.game-toolbar-actions .pill { box-sizing: border-box; height: 26px; display: inline-flex; align-items: center; }
+.game-toolbar-actions .mic-icon { width: 26px; height: 26px; min-height: 26px; font-size: 12px; border-radius: 13px; }
+.game-toolbar-actions .mic-icon:not(.on)::after { left: 4px; right: 4px; }
+
+/* Escuadrones en una sola línea: "Bravo 1/4" */
+.plan-game-squad-button { flex-direction: row; min-height: 32px; gap: 4px; white-space: nowrap; }
+.plan-game-squad-button .squad-badge-icon { width: 14px; height: 16px; flex: none; }
+
+/* Iconos de acciones tácticas un 20 % más pequeños */
+.plan-tactical-action svg { width: 22px; height: 22px; flex: 0 0 22px; }
+.plan-tactical-action { min-height: 42px; }
+
+/* Mi posición, Ayuda y Enemigo: otro 20 % más bajos */
+.map-actions button { height: 32px; min-height: 32px; padding-top: 1px; padding-bottom: 1px; }
+.map-actions .map-action-icon { font-size: 15px; }
+.map-actions .enemy-crosshair { width: 18px; height: 18px; }
+

@@ -183,7 +183,7 @@ export function createSoloPlan({
         map.addLayer({ id: `solo-${name}-fill`, type: "fill", source: `solo-${name}`,
           paint: { "fill-color": fill, "fill-opacity": opacity } });
         map.addLayer({ id: `solo-${name}-line`, type: "line", source: `solo-${name}`,
-          paint: { "line-color": line, "line-width": 2 } });
+          paint: { "line-color": line, "line-width": name === "field" ? 2 : 1 } });
         layers.push(`solo-${name}-fill`, `solo-${name}-line`);
       };
       addArea("field", fieldData(), "#ef4444", "#ef4444", 0.12);

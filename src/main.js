@@ -2830,7 +2830,7 @@ function makePlanningMap() {
       layout: { "visibility": "visible" },
       paint: {
         "line-color": OTHERS_LINE,
-        "line-width": 2
+        "line-width": 1
       }
     });
 
@@ -2857,7 +2857,7 @@ function makePlanningMap() {
       layout: { "visibility": "visible" },
       paint: {
         "line-color": BUILD_LINE,
-        "line-width": 2
+        "line-width": 1
       }
     });
 
@@ -3502,7 +3502,7 @@ function renderCaptainPlanGameControls() {
     const progress = getActiveHoldNumber(value);
     const placing = state.planGamePlacingSquad === value;
     return `<button type="button" class="plan-game-squad-button squad-${value} ${value === squad ? "active" : ""} ${placing ? "placing" : ""}" data-game-plan-squad="${value}" aria-pressed="${value === squad ? "true" : "false"}">
-      ${squadBadgeSvg(value)}<span>${squadName(value)}</span><small>${progress.total ? `${progress.current}/${progress.total}` : "Sin ruta"}</small>
+      ${squadBadgeSvg(value)}<span>${squadName(value)}</span><small>${progress.total ? `${progress.current}/${progress.total}` : "0/0"}</small>
     </button>`;
   }).join("");
   const lastAction = points.length ? points[points.length - 1].action || "" : "";
@@ -3973,7 +3973,7 @@ state.map.on("resize", updateOffscreenIndicators);
       source: "field-entrances",
       paint: {
         "line-color": OTHERS_LINE,
-        "line-width": 2.5,
+        "line-width": 1.25,
       },
     });
 
@@ -4007,7 +4007,7 @@ fitMapToVisibleCaptainPlans(false);
       source: "construccion",
       paint: {
         "line-color": BUILD_LINE,
-        "line-width": 2,
+        "line-width": 1,
       },
     });
 
