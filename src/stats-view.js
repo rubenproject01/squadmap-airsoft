@@ -57,9 +57,9 @@ export function createStatsView({ arenas, modes, box, status }) {
       ${title("Resumen")}
       ${table(["Detalle", "Tú", "%", "% Resto"], [
         detail("Ganadas", s.wins),
-        detail("Sobrevividas", s.survived),
-        detail("Partidas como capitán", s.captain),
         detail("Ganadas como capitán", s.captainWins),
+        detail("Sobrevividas", s.survived),
+        detail("Sobrevividas como capitán", s.captainSurvived),
       ])}
       ${title("Tiempo supervivencia")}
       ${s.modes.length ? table(["Modo", "Partidas", "Tú", "Resto"],
