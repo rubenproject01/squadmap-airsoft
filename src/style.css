@@ -1267,3 +1267,12 @@ input[hidden] { display: none; }
 *, *::before, *::after { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .game-codes { -webkit-user-select: none; user-select: none; }
+
+/* Estadísticas */
+.stats-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stats-filters label, .stats-filters select, .stats-filters input { min-width: 0; width: 100%; }
+.stats-summary { font-weight: 700; margin: 14px 0 6px; }
+.stats-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.stats-table th, .stats-table td { padding: 8px 4px; border-bottom: 1px solid #ffffff20; text-align: right; }
+.stats-table th:first-child, .stats-table td:first-child { text-align: left; }
+.stats-table th { font-weight: 600; opacity: .7; }
