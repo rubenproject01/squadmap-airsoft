@@ -1193,3 +1193,13 @@ dialog.game-result-dialog[open] {
 input[hidden] { display: none; }
 .check-row { display: flex; align-items: center; gap: 10px; }
 .check-row input { width: 22px; min-height: 22px; margin: 0; flex: none; }
+
+.mic-icon { position: relative; width: 40px; min-height: 40px; padding: 0; font-size: 18px; }
+.mic-icon.on { background: #1f7a45; }
+.mic-icon:not(.on)::after {
+  content: ""; position: absolute; top: 50%; left: 7px; right: 7px;
+  height: 3px; background: #ef4444; transform: rotate(-45deg);
+}
+/* Tarjetas GPS / posición / miembros: 20 % más bajas */
+.status-grid .status-card { padding: 5px 8px; }
+.status-grid .status-card strong { margin-top: 1px; }

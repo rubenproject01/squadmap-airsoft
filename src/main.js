@@ -230,8 +230,12 @@ function applySquadTheme() {
     panel.style.setProperty("--squad-tint", tint);
     panel.dataset.squad = squad;
   }
-  const label = $("game-label");
-  if (label && state.game) label.textContent = `Partida ${state.game} · ${squadName(squad)}`;
+  if (state.game) updateGameHeading();
+}
+function updateGameHeading() {
+  $("game-label").textContent = `${state.game} - ${getMode(state.lobbyInfo?.mode).name}`;
+  $("player-label").textContent =
+    `${state.name} - ${squadName(squadFor(state.uid))}${state.dead ? " · MUERTO" : ""}`;
 }
 function askDeathConfirmation() {
   const dialog = $("death-confirm-dialog");
@@ -1134,8 +1138,7 @@ updateGameCaptainPlanRoute();
   ensureSquadAliveBanner();
   updateSquadAliveBanner();
   applySquadTheme();
-  $("game-label").textContent = `Partida ${state.game} · ${squadName(squadFor(state.uid))}`;
-  $("player-label").textContent = state.dead ? `${state.name} · MUERTO` : state.name;
+  updateGameHeading();
   $("leave-btn").textContent = state.dead ? "Muerto ✓" : "Muerto";
   $("leave-btn").classList.toggle("death-confirmed", state.dead);
   $("leave-btn").disabled = state.dead;
@@ -2563,7 +2566,10 @@ function setVoice(on) {
     recognition = r;
     try { r.start(); } catch { recognition = null; }
   }
-  $("mic-btn").textContent = recognition ? "🎤 Micrófono activado" : "🎤 Activar micrófono";
+  const mic = $("mic-btn");
+  mic.classList.toggle("on", !!recognition);
+  mic.setAttribute("aria-pressed", String(!!recognition));
+  mic.title = recognition ? "Micrófono activado" : "Micrófono desactivado";
 }
 async function suggestDeath() {
   if (state.dead || state.gameOver || !state.started) return;
@@ -4605,7 +4611,7 @@ function applyLocalDeathState() {
     navigator.geolocation.clearWatch(state.watchId);
     state.watchId = null;
   }
-  $("player-label").textContent = `${state.name} · MUERTO`;
+  updateGameHeading();
   $("gps-status").textContent = "Estás muerto";
   $("leave-btn").textContent = "Muerto ✓";
   $("leave-btn").classList.add("death-confirmed");
@@ -5162,6 +5168,7 @@ function updateAdminAccess() {
   const g = state.adminGame;
   const joined = !!state.adminLobby?.[state.uid];
   const bothCaptains = !!state.adminCaptains?.red && !!state.adminCaptains?.blue;
+  const needsVip = !!getMode(state.adminMode).role && !state.adminVip;
   const status = $("admin-game-status");
   const choose = $("admin-join-team");
   const locked = lockedTeam(state.adminInfo, state.uid);
@@ -5172,14 +5179,14 @@ function updateAdminAccess() {
   if (choose) choose.classList.toggle("hidden",
     joined || state.adminInLobby || state.adminGameStatus !== "waiting");
   if (access) {
-    access.classList.toggle("hidden", !g || !bothCaptains || state.adminInLobby);
+    access.classList.toggle("hidden", !g || !bothCaptains || needsVip || state.adminInLobby);
     access.disabled = joined && !state.adminLobby[state.uid]?.team;
     access.textContent = joined ? "Acceder a sala de espera como jugador" : "Acceder a sala de espera";
   }
   if (status && g && state.adminGameStatus === "active") {
     status.textContent = `Partida ${g}: en curso`;
   } else if (status && g && state.adminGameStatus === "waiting" && !state.adminInLobby) {
-    status.textContent = `Partida ${g}: ${bothCaptains ? "ambos capitanes asignados" : "faltan capitanes"}` +
+    status.textContent = `Partida ${g}: ${!bothCaptains ? "faltan capitanes" : needsVip ? "falta seleccionar el VIP" : "todo asignado"}` +
       (joined ? " · Has elegido equipo para participar." : " · Puedes participar o permanecer como administrador.");
   }
 }
@@ -5204,6 +5211,10 @@ async function enterAdminLobby() {
   if (!g || state.adminInLobby) return;
   if (!state.adminCaptains?.red || !state.adminCaptains?.blue) {
     toast("Asigna primero un capitán a cada equipo.");
+    return;
+  }
+  if (getMode(state.adminMode).role && !state.adminVip) {
+    toast("Selecciona primero el VIP.");
     return;
   }
   const own = state.adminLobby?.[state.uid];
