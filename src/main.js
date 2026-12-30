@@ -6,7 +6,7 @@ import { FIELD, ARENAS, selectArena, OTHERS_FILL, OTHERS_LINE, OTHERS_OPACITY, B
 import { MODES, getMode } from "./modes/index.js";
 import { createModeSetup, zoneCircle } from "./modes/setup.js";
 import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
-import { beep, siren, announce, captainDown } from "./modes/alarm.js";
+import { beep, siren, announce, captainDown, vibrate, muteWhen, stopAlerts } from "./modes/alarm.js";
 import { createSoloPlan, parsePlanFile } from "./solo-plan.js";
 import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
 import {
@@ -162,6 +162,11 @@ planSuppressNextClick: null,
   lobbySquadsChanged: false,
   lobbyPlanChanged: false,
 };
+muteWhen(() => state.dead);
+// Que mantener el dedo no abra los menús de copiar o buscar del móvil.
+document.addEventListener("contextmenu", (event) => {
+  if (!event.target.closest("input, textarea")) event.preventDefault();
+});
 let serverTimeOffset = 0;
 // Las reglas de Firebase comparan con la hora del servidor, no la del móvil.
 const serverNow = () => Date.now() + serverTimeOffset;
@@ -2606,7 +2611,7 @@ async function suggestDeath() {
   if (state.dead || state.gameOver || !state.started) return;
   if ($("death-confirm-dialog")?.open || Date.now() - askedDeathAt < 8000) return;
   askedDeathAt = Date.now();
-  navigator.vibrate?.(400);
+  vibrate(400);
   beep(1200, 0.2);
   await confirmDeath();
   askedDeathAt = Date.now(); // si cancela, no volver a preguntar enseguida
@@ -4637,6 +4642,7 @@ function getLastKnownGps() {
 
 function applyLocalDeathState() {
   state.dead = true;
+  stopAlerts();
   let pending = null;
   try { pending = JSON.parse(localStorage.getItem(pendingDeathStorageKey()) || "null"); } catch {}
   removeMarker(`player-${state.uid}`);
