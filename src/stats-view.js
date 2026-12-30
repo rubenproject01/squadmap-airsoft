@@ -1,9 +1,9 @@
 import { loadHistory, computeStats } from "./player-stats.js";
 
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const pct = (v) => (v === null ? "—" : `${Math.round(v * 100)} %`);
+const pct = (v) => (v === null ? "" : `${Math.round(v * 100)} %`);
 const clock = (ms) => {
-  if (ms === null) return "—";
+  if (ms === null) return "";
   const s = Math.round(ms / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
@@ -11,11 +11,15 @@ const hours = (ms) => {
   const minutes = Math.round(ms / 60000);
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
+// Cada fila es { cells, low }: en verde cuando tu dato es menor que el del resto.
 const table = (headers, rows) => `<table class="stats-table"><thead><tr>${
   headers.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
-  rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")
+  rows.map(({ cells, low }) => `<tr${low ? ' class="stats-low"' : ""}>${
+    cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")
 }</tbody></table>`;
-
+// Se compara lo que se ve (redondeado), y solo si existen los dos datos.
+const lower = (mine, rest, format) =>
+  mine !== null && rest !== null && format(mine) !== format(rest) && mine < rest;
 export function createStatsView({ arenas, modes, box, status }) {
   box.innerHTML = `<div class="stats-filters">
       <label>Arena<select data-arena></select></label>
@@ -38,32 +42,42 @@ export function createStatsView({ arenas, modes, box, status }) {
       from: from ? new Date(`${from}T00:00:00`).getTime() : 0,
       to: to ? new Date(`${to}T23:59:59.999`).getTime() : Infinity,
     });
-    const detail = (label, m) => [label, m.count, pct(m.mine), pct(m.rest)];
-    const special = (label, m) =>
-      [label, `${pct(m.mine)} (${m.count}/${m.total})`, pct(m.rest)];
+    const detail = (label, m) => ({
+      cells: [label, m.mine === null ? "" : m.count, pct(m.mine), pct(m.rest)],
+      low: lower(m.mine, m.rest, pct),
+    });
+    const special = (label, m) => ({
+      cells: [label, m.mine === null ? "" : `${pct(m.mine)} (${m.count}/${m.total})`, pct(m.rest)],
+      low: lower(m.mine, m.rest, pct),
+    });
+    const title = (text) => `<h2 class="stats-title">${text}</h2>`;
     q("[data-results]").innerHTML = `
-      <p class="stats-summary">${s.played} partidas jugadas · ${hours(s.timeMs)} · ${s.created} creadas</p>
-      ${table(["Detalle", "Tú", "%", "Resto"], [
+      <p class="stats-summary">${s.played} partidas jugadas${
+        s.played ? ` (${s.captain.count} como capitán)<br>${hours(s.timeMs)}` : ""}</p>
+      ${title("Resumen")}
+      ${table(["Detalle", "Tú", "%", "% Resto"], [
         detail("Ganadas", s.wins),
         detail("Sobrevividas", s.survived),
-        detail("Como capitán", s.captain),
+        detail("Partidas como capitán", s.captain),
         detail("Ganadas como capitán", s.captainWins),
       ])}
-      <h2>Supervivencia por modo</h2>
+      ${title("Tiempo supervivencia")}
       ${s.modes.length ? table(["Modo", "Partidas", "Tú", "Resto"],
-        s.modes.map((m) => [esc(m.name), m.played, clock(m.mine), clock(m.rest)]))
-        : "<p class=\"muted\">Sin partidas todavía.</p>"}
-      <h2>Específico del modo</h2>
+        s.modes.map((m) => ({
+          cells: [esc(m.name), m.played || "", clock(m.mine), clock(m.rest)],
+          low: lower(m.mine, m.rest, clock),
+        }))) : "<p class=\"muted\">Sin partidas todavía.</p>"}
+      ${title("Datos del modo de juego")}
       ${table(["Métrica", "Tú", "Resto"], [
-        special("Bombas activadas (de atacante)", s.armed),
-        special("Bombas desactivadas (de defensor)", s.defused),
+        special("Bombas activadas", s.armed),
+        special("Bombas desactivadas", s.defused),
         special("Sobrevives siendo VIP", s.vipSurvived),
-        special("Asesinando al VIP (equipo rival)", s.vipKilled),
+        special("Asesinando al VIP", s.vipKilled),
       ])}
       <h2>Top 10 compañeros</h2>
       ${s.mates.length ? table(["Jugador", "Juntos", "Victorias", "Tu superv."],
-        s.mates.map((m, i) => [`${i + 1}. ${esc(m.name)}`, m.together,
-          pct(m.wins / m.together), pct(m.survived / m.together)]))
+        s.mates.map((m, i) => ({ cells: [`${i + 1}. ${esc(m.name)}`, m.together,
+          pct(m.wins / m.together), pct(m.survived / m.together)] })))
         : "<p class=\"muted\">Aparecerán con al menos 3 partidas juntos.</p>"}`;
   }
   box.querySelectorAll("select, input").forEach((el) => el.addEventListener("change", render));
