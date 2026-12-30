@@ -55,7 +55,7 @@ export function createStatsView({ arenas, modes, box, status }) {
       <p class="stats-summary">${s.played} partidas jugadas${
         s.played ? ` (${s.captain.count} como capitán)<br>${hours(s.timeMs)}` : ""}</p>
       ${title("Resumen")}
-      ${table(["Detalle", "Tú", "%", "% Resto"], [
+      ${table(["Detalle", "Tú", "% Tú", "% Resto"], [
         detail("Ganadas", s.wins),
         detail("Ganadas como capitán", s.captainWins),
         detail("Sobrevividas", s.survived),
@@ -68,7 +68,7 @@ export function createStatsView({ arenas, modes, box, status }) {
           better: higher(m.mine, m.rest, clock),
         }))) : "<p class=\"muted\">Sin partidas todavía.</p>"}
       ${title("Datos del modo de juego")}
-      ${table(["Métrica", "Tú", "Resto"], [
+      ${table(["Detalle", " % Tú", " % Resto"], [
         special("Bombas activadas", s.armed),
         special("Bombas desactivadas", s.defused),
         special("Sobrevives siendo VIP", s.vipSurvived),
