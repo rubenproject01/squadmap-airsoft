@@ -1,4 +1,4 @@
-import { BUILD_FILL, BUILD_OPACITY } from "../field.js";
+import { BUILD_FILL, BUILD_OPACITY, OTHERS_FILL, OTHERS_LINE, OTHERS_OPACITY } from "../field.js";
 // Círculo difuminado con el alcance real (en metros) de una zona.
 export function zoneCircle(maplibregl, map, at, radius, point) {
   const el = document.createElement("div");
@@ -79,7 +79,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
   function showArena() {
     if (!map) {
       map = new maplibregl.Map({
-        container: q(".mode-setup-map"), center: arena.center, zoom: 16, minZoom: 10, maxZoom: 19,
+        attributionControl: { compact: false }, container: q(".mode-setup-map"), center: arena.center, zoom: 16, minZoom: 10, maxZoom: 19,
         style: { version: 8, sources: { osm: { type: "raster", tileSize: 256, attribution: "© OpenStreetMap",
           tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
           layers: [{ id: "osm", type: "raster", source: "osm" }] },
@@ -96,10 +96,16 @@ export function createModeSetup({ maplibregl, box, toast }) {
         map.addSource("buildings", { type: "geojson", data: arena.buildings });
         map.addLayer({ id: "buildings", type: "fill", source: "buildings",
           paint: { "fill-color": BUILD_FILL, "fill-opacity": BUILD_OPACITY } });
+        map.addSource("others", { type: "geojson", data: arena.entrances });
+        map.addLayer({ id: "others-fill", type: "fill", source: "others",
+          paint: { "fill-color": OTHERS_FILL, "fill-opacity": OTHERS_OPACITY } });
+        map.addLayer({ id: "others-line", type: "line", source: "others",
+          paint: { "line-color": OTHERS_LINE, "line-width": 2 } });
       });
     }
     map.getSource("arena")?.setData(outline());
     map.getSource("buildings")?.setData(arena.buildings);
+    map.getSource("others")?.setData(arena.entrances);
     map.resize();
     map.jumpTo({ center: arena.center, zoom: 16 });
   }
