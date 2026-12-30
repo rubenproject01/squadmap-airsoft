@@ -75,7 +75,7 @@ export function createStatsView({ arenas, modes, box, status }) {
         special("Asesinando al VIP", s.vipKilled),
       ])}
       ${title("Top 10 compañeros")}
-      ${s.mates.length ? table(["Jugador", "Juntos", "Victorias", "Tu superv."],
+      ${s.mates.length ? table(["Jugador", "Partidas", "Victorias", "Tu superv."],
         s.mates.map((m, i) => ({ cells: [`${i + 1}. ${esc(m.name)}`, m.together,
           pct(m.wins / m.together), pct(m.survived / m.together)] })))
         : "<p class=\"muted\">Aparecerán con al menos 3 partidas juntos.</p>"}`;
