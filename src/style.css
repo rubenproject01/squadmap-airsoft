@@ -1257,3 +1257,8 @@ input[hidden] { display: none; }
 }
 .plan-tactical-actions .plan-tactical-action svg { width: 18px; height: 18px; flex: 0 0 18px; }
 
+/* Siempre tres acciones tácticas por línea */
+.plan-tactical-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.plan-tactical-actions .plan-tactical-action { min-width: 0; padding: 2px; gap: 2px; font-size: clamp(8px, 2.4vw, 11px); }
+.plan-tactical-actions .plan-tactical-action svg { width: 14px; height: 14px; flex: 0 0 14px; }
+

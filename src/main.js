@@ -1943,7 +1943,7 @@ function stopDeviceOrientation() {
 }
 
 
-// Una ruta que no acaba en "Aguantar posición" no está guardada: al salir se borra.
+// Una ruta que no acaba en "Mantener posición" no está guardada: al salir se borra.
 function discardUnfinishedRoutes(keep = null) {
   let discarded = false;
   for (const squad of PLAN_SQUADS) {
@@ -2073,7 +2073,10 @@ const flushRun = () => {
 
       for (let index = 0; index < points.length - 1; index++) {
         const point = points[index];
-        const nextStealth = point.action ? point.action === "stealth" : runStealth;
+        // "Infiltrarse" activa la línea discontinua y otro "Infiltrarse" la quita.
+        // "Mantener posición" también la quita; "Escaleras" no la cambia.
+        const nextStealth = point.action === "stealth" ? !runStealth
+          : point.action === "hold" ? false : runStealth;
         // Solo el tramo entre la posición de mantener anterior y la actual
         // permanece destacado. Tanto los tramos ya recorridos como los futuros
         // quedan atenuados para que el jugador identifique el tramo vigente.
@@ -2147,11 +2150,11 @@ const nextPast = gameMode && index < previousHoldPointIndex;
 
 const TACTICAL_ACTIONS = {
   hold: {
-    label: "Aguantar posición",
+    label: "Mantener posición",
     icon: "captain-plan-hold"
   },
   stealth: {
-    label: "Avanzar con sigilo",
+    label: "Infiltrarse",
     icon: "captain-plan-stealth"
   },
   stairs: {
@@ -3474,9 +3477,6 @@ state.planGamePlacingSquad = squad;
     selectUniqueButton(null);
     if (state.map) state.map.getCanvas().style.cursor = "crosshair";
     renderCaptainPlanGameControls();
-    toast(total
-      ? `${squadName(squad).toUpperCase()} ha llegado a su última posición. Toca el mapa para añadir el siguiente destino.`
-      : `${squadName(squad).toUpperCase()} no tiene posiciones guardadas. Toca el mapa para crear su ruta.`);
     return;
   }
   state.planGamePlacingSquad = null;
