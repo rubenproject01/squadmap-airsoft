@@ -426,8 +426,7 @@ body {
 }
 
 /* Créditos de OpenStreetMap discretos, sin botón de información */
-#map .maplibregl-ctrl-attrib,
-#planning-map .maplibregl-ctrl-attrib {
+.maplibregl-map .maplibregl-ctrl-attrib {
   font-size: 4px;
   line-height: 1.2;
   padding: 2px 5px;
@@ -1203,3 +1202,11 @@ input[hidden] { display: none; }
 /* Tarjetas GPS / posición / miembros: 20 % más bajas */
 .status-grid .status-card { padding: 5px 8px; }
 .status-grid .status-card strong { margin-top: 1px; }
+
+/* Todos los mapas: créditos sin botón de información y más transparentes */
+.maplibregl-map .maplibregl-ctrl-attrib { min-height: 0; margin: 0; background: rgba(255,255,255,.35); opacity: .7; }
+.maplibregl-map .maplibregl-ctrl-attrib-button { display: none; }
+.maplibregl-map .maplibregl-ctrl-attrib-inner { display: block; }
+
+.mic-icon { width: 32px; height: 32px; min-height: 32px; font-size: 15px; }
+.mic-icon:not(.on)::after { left: 6px; right: 6px; height: 2px; }

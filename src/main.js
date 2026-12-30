@@ -4843,6 +4843,7 @@ async function loadAdminGames(preferredGame = undefined) {
   const status = $("admin-game-list-status");
 
   if (!select) return;
+  suggestGameCode().catch((e) => console.warn("Nombre de partida:", e));
 
   const previous = preferredGame === undefined
     ? select.value
@@ -5055,6 +5056,21 @@ function renderProfiles(items) {
         }
       }),
     );
+}
+// Propone GAMEn con el número siguiente al más alto que ya existe. Se consulta
+// de 20 en 20 porque un organizador no puede listar todas las partidas.
+async function suggestGameCode() {
+  const input = $("new-game-code");
+  if (input.value && input.value !== input.dataset.suggested) return; // lo escribió a mano
+  let highest = 0;
+  for (let first = 1; ; first += 20) {
+    const found = await Promise.all(Array.from({ length: 20 }, async (_, i) =>
+      (await get(dbRef(`games/GAME${first + i}/info`))).exists() ? first + i : 0));
+    const top = Math.max(...found);
+    if (!top) break;
+    highest = top;
+  }
+  input.value = input.dataset.suggested = `GAME${highest + 1}`;
 }
 async function createGame() {
   const g = code($("new-game-code").value);

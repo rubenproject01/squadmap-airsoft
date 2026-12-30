@@ -165,6 +165,7 @@ export function createSoloPlan({
   function createMap() {
     map = new maplibregl.Map({
       container: "solo-planning-map",
+      attributionControl: { compact: false },
       center: FIELD.center, zoom: 16, minZoom: 10, maxZoom: 19,
       attributionControl: { compact: false },
       style: {
