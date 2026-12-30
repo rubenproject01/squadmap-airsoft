@@ -1325,11 +1325,12 @@ function subscribeGame() {
       state.captainPlans = incomingPlans;
       if (!state.planGamePendingPointSquad) {
         for (const squad of PLAN_SQUADS) {
+          if (squad === state.planGamePlacingSquad) continue;
           state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
         }
       } else {
         for (const squad of PLAN_SQUADS) {
-          if (squad !== state.planGamePendingPointSquad) {
+          if (squad !== state.planGamePendingPointSquad && squad !== state.planGamePlacingSquad) {
             state.planDrafts[squad] = getCaptainPlanPoints(state.captainPlans[squad]);
           }
         }
@@ -1942,8 +1943,34 @@ function stopDeviceOrientation() {
 }
 
 
+// Una ruta que no acaba en "Aguantar posición" no está guardada: al salir se borra.
+function discardUnfinishedRoutes(keep = null) {
+  let discarded = false;
+  for (const squad of PLAN_SQUADS) {
+    const draft = state.planDrafts[squad] || [];
+    if (squad === keep || !draft.length || draft.at(-1).action === "hold") continue;
+    const saved = getCaptainPlanPoints(state.captainPlans[squad]);
+    if (JSON.stringify(saved) === JSON.stringify(draft)) continue;
+    state.planDrafts[squad] = saved;
+    if (state.planGamePendingPointSquad === squad) state.planGamePendingPointSquad = null;
+    discarded = true;
+  }
+  if (!discarded) return;
+  updatePlanningMapRoutes();
+  updateGameCaptainPlanRoute();
+}
+
 function armEnemyMark() {
   if (!state.game || !state.started) return;
+
+  // El siguiente toque en el mapa es el enemigo, no un punto de ruta.
+  if (state.captains?.[state.team] === state.uid) {
+    state.planGamePlacingSquad = null;
+    state.planGameToolsVisible = false;
+    discardUnfinishedRoutes();
+    renderCaptainPlanGameControls();
+    if (state.map) state.map.getCanvas().style.cursor = "";
+  }
 
   state.placingOrder = false;
   state.placingEnemy = true;
@@ -3035,13 +3062,12 @@ async function persistCaptainPlan(squad) {
 
   const points = cloneCaptainPlanPoints(state.planDrafts[squad]);
   const holdCount = points.filter(point => point.action === "hold").length;
-  if (points.length && !holdCount) {
-    const message = `La ruta se guardará cuando añadas una posición de "${TACTICAL_ACTIONS.hold.label}".`;
+  if (points.length && points.at(-1).action !== "hold") {
+    const message = `Sin guardar: termina la ruta con "${TACTICAL_ACTIONS.hold.label}".`;
     const status = $("captain-plan-status");
     if (status && !state.started) status.textContent = message;
     const gameStatus = $("captain-plan-game-status");
     if (gameStatus && state.started) gameStatus.textContent = message;
-    toast(message);
     updatePlanningMapRoutes();
     updateGameCaptainPlanRoute();
     return false;
@@ -3435,11 +3461,13 @@ function handleCaptainPlanSquadClick(squad) {
   state.planGameToolsVisible = false;
   state.planGamePlacingSquad = null;
   if (state.map) state.map.getCanvas().style.cursor = "";
+  discardUnfinishedRoutes(squad);
   const { current, total } = getActiveHoldNumber(squad);
   if (!total || current >= total) {
 state.planGameToolsVisible = true;
 cancelMapIdleRouteZoom();
 state.planGamePlacingSquad = squad;
+    discardUnfinishedRoutes(squad);
     state.planGamePendingPointSquad = null;
     state.placingEnemy = false;
     state.placingOrder = false;

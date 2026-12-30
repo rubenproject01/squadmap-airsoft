@@ -1248,3 +1248,12 @@ input[hidden] { display: none; }
 .map-actions .map-action-icon { font-size: 15px; }
 .map-actions .enemy-crosshair { width: 18px; height: 18px; }
 
+/* Acciones tácticas: icono y texto en una línea, misma altura que los escuadrones */
+.plan-tactical-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.plan-tactical-actions .plan-tactical-action {
+  flex: 1 1 auto; flex-direction: row; justify-content: center; align-items: center;
+  height: 32px; min-height: 32px; padding: 2px 6px; gap: 4px;
+  font-size: 10px; white-space: nowrap;
+}
+.plan-tactical-actions .plan-tactical-action svg { width: 18px; height: 18px; flex: 0 0 18px; }
+
