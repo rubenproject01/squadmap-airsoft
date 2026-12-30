@@ -43,7 +43,7 @@ export default {
   description: "Los atacantes activan la bomba en una zona y los defensores deben desactivarla antes de que explote. " +
     "Con códigos impresos, o con GPS manteniendo pulsado el botón dentro de la zona. " +
     "Sin reaparición. Si un equipo entero cae sin bomba activada, gana el rival.",
-  duration: { default: 5, min: 1, max: 180 },
+  duration: { default: 15, min: 1, max: 180 },
   fields: [
     { key: "attackTeam", label: "Equipo atacante", options: TEAMS, default: "red" },
     { key: "method", label: "Cómo se activa", default: "gps",

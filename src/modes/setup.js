@@ -100,7 +100,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
         map.addLayer({ id: "others-fill", type: "fill", source: "others",
           paint: { "fill-color": OTHERS_FILL, "fill-opacity": OTHERS_OPACITY } });
         map.addLayer({ id: "others-line", type: "line", source: "others",
-          paint: { "line-color": OTHERS_LINE, "line-width": 2 } });
+          paint: { "line-color": OTHERS_LINE, "line-width": 1 } });
       });
     }
     map.getSource("arena")?.setData(outline());
