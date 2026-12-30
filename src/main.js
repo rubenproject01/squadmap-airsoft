@@ -8,7 +8,8 @@ import { createModeSetup, zoneCircle } from "./modes/setup.js";
 import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
 import { beep, siren, announce, captainDown, vibrate, muteWhen, stopAlerts } from "./modes/alarm.js";
 import { createSoloPlan, parsePlanFile } from "./solo-plan.js";
-import { recordPlayedGame, loadPlayerStats } from "./player-stats.js";
+import { recordPlayedGame, recordHistory } from "./player-stats.js";
+import { createStatsView } from "./stats-view.js";
 import {
   initializeFirebase,
   createPlayerAccount,
@@ -356,7 +357,7 @@ function clearPlayerSession() {
   state.team = "";
   $("game-code").value = "";
   $("setup-error").textContent = "";
-  $("stats-list").innerHTML = "";
+  $("stats-content").classList.add("hidden");
   $("player-login-form").classList.remove("hidden");
   $("player-session").classList.add("hidden");
   $("player-password").value = "";
@@ -4559,6 +4560,7 @@ function showGameResult(result) {
   if (state.gameResultShown) return;
   state.gameResultShown = true;
   announce("Game over");
+  if (state.game) recordHistory(state.game, result);
 
   let winner;
 
@@ -5501,32 +5503,17 @@ $("join-btn").addEventListener("click", joinGame);
 /* Menú de jugador */
 let soloPlan = null;
 
-async function openStats() {
-  const uid = state.uid;
-  const status = $("stats-status");
-  const list = $("stats-list");
+let statsView = null;
+function openStats() {
   showOnly("stats-panel");
-  status.textContent = "Cargando estadísticas…";
-  list.innerHTML = "";
-  try {
-    const s = await loadPlayerStats(uid);
-    if (state.uid !== uid) return;
-    status.textContent = s.played
-      ? "Partidas con resultado registradas en tu cuenta."
-      : "Todavía no hay partidas con resultado registradas.";
-    list.innerHTML = [
-      ["Partidas jugadas", s.played],
-      ["Victorias", s.wins],
-      ["Derrotas", s.losses],
-      ["Empates", s.draws],
-      ["Terminadas con vida", s.survived],
-      ["Eliminado", s.eliminated],
-      ["Duración total de las partidas", formatMatchDuration(s.durationMs)],
-    ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
-  } catch (e) {
-    console.error("Error cargando estadísticas:", e);
-    status.textContent = "No se pudieron cargar las estadísticas. Comprueba la conexión.";
-  }
+  statsView ??= createStatsView({
+    arenas: ARENAS,
+    modes: MODES.map((mode) => mode.name),
+    box: $("stats-content"),
+    status: $("stats-status"),
+  });
+  $("stats-content").classList.remove("hidden");
+  statsView.open(state.uid);
 }
 
 function openSoloPlan() {
