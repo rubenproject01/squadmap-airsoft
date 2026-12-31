@@ -1,6 +1,7 @@
 import duel from "./duel.js";
 import vip from "./vip.js";
 import bomb from "./bomb.js";
+import domination from "./domination.js";
 
 // Para añadir un modo: crear su fichero (ver vip.js) y ponerlo aquí.
 const pending = (name, idea) => ({
@@ -11,12 +12,11 @@ const pending = (name, idea) => ({
 
 export const MODES = [
   duel,
-  pending("Capturar la bandera", "Capturar la bandera rival."),
-  pending("Dominación", "Controlar zonas del campo."),
   bomb,
   vip,
-  pending("CQB", "Combate en espacios cerrados."),
-  pending("Milsim", "Simulación militar."),
+  domination,
+  pending("Capturar la bandera", "Capturar la bandera rival."),
+  pending("MilSim", "Simulación militar."),
 ];
 
 export const getMode = (name) => MODES.find((m) => m.name === name) || duel;

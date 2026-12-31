@@ -2,7 +2,7 @@ import { BUILD_FILL, BUILD_OPACITY, OTHERS_FILL, OTHERS_LINE, OTHERS_OPACITY } f
 // Círculo difuminado con el alcance real (en metros) de una zona.
 export function zoneCircle(maplibregl, map, at, radius, point) {
   const el = document.createElement("div");
-  el.className = `mode-zone${point.green ? " green" : ""}`;
+  el.className = `mode-zone${point.green ? " green" : ""}${point.color ? ` ${point.color}` : ""}`;
   el.textContent = point.text || "";
   const resize = () => {
     // Metros por píxel de MapLibre (teselas de 512 px) a esta latitud.
@@ -12,7 +12,7 @@ export function zoneCircle(maplibregl, map, at, radius, point) {
   resize();
   map.on("zoom", resize);
   const marker = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
-  return { remove: () => { map.off("zoom", resize); marker.remove(); } };
+  return { el, remove: () => { map.off("zoom", resize); marker.remove(); } };
 }
 
 // Formulario genérico de configuración de un modo: tiempo, radio y puntos en el mapa.
@@ -36,7 +36,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
     [...box.querySelectorAll("[data-key]")].map((s) => [s.dataset.key, s.value]));
   // Un campo, el radio o un punto pueden depender de lo elegido ("when").
   const visible = (item) => !!item &&
-    Object.entries(item.when || {}).every(([key, value]) => values()[key] === value);
+    Object.entries(item.when || {}).every(([key, value]) => [value].flat().includes(values()[key]));
   const activePoints = () => (mode?.points || []).filter(visible);
 
   function apply() {
@@ -58,7 +58,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
     for (const p of activePoints()) {
       if (!points[p.key]) continue;
       if (p.circle && visible(mode.radius)) {
-        markers.push(zoneCircle(maplibregl, map, points[p.key], Number(radius.value), p));
+        markers.push(zoneCircle(maplibregl, map, points[p.key], Math.max(Number(radius.value), p.minRadius || 0), p));
         continue;
       }
       const el = document.createElement("span");
@@ -160,6 +160,8 @@ export function createModeSetup({ maplibregl, box, toast }) {
         if (!points[p.key]) { toast(`Marca en el mapa: ${p.label}.`); return false; }
         config[p.key] = points[p.key];
       }
+      const problem = mode.validate?.(config);
+      if (problem) { toast(problem); return false; }
       return config;
     },
   };
