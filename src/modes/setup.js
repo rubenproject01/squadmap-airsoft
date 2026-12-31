@@ -75,7 +75,8 @@ export function createModeSetup({ maplibregl, box, toast }) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = p.key === active ? "primary" : "quiet";
-      b.textContent = `${p.icon} ${p.label}${points[p.key] ? " ✓" : p.optional ? " (opc.)" : ""}`;
+      b.textContent = `${p.icon} ${p.label}${points[p.key] ? " ✓" : p.optional ? " (opc.)" : ""}`.trim();
+      b.classList.toggle("has-base-icon", !!p.base);
       b.onclick = () => { active = p.key; draw(); };
       return b;
     }));

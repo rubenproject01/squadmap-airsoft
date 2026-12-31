@@ -55,8 +55,8 @@ const mode = {
       key, label: `Zona ${"ABC"[i]}`, icon: "◎", text: "ABC"[i], circle: true, dot: true, radar: true,
       when: i ? { zones: i === 1 ? ["2", "3"] : "3" } : undefined,
     })),
-    { key: "campRed", label: "Base 1", icon: "🏠", text: "🏠", circle: true, dot: true, base: "red", color: "red", minRadius: 10 },
-    { key: "campBlue", label: "Base 2", icon: "🏠", text: "🏠", circle: true, dot: true, base: "blue", color: "blue", minRadius: 10 },
+    { key: "campRed", label: "Base 1", icon: "", text: "", circle: true, dot: true, base: "red", color: "red", minRadius: 10 },
+    { key: "campBlue", label: "Base 2", icon: "", text: "", circle: true, dot: true, base: "blue", color: "blue", minRadius: 10 },
   ],
   // Zonas y campamentos no pueden solaparse.
   validate(config) {
@@ -147,16 +147,18 @@ const mode = {
       const t = totals(dom.zones, time);
       const score = `SEALs ${clock(t.red)} · Rangers ${clock(t.blue)}`;
       if (!dead || over || !team) { wave = 0; return score; }
-      if (!good) return `${score} · 🏠 esperando GPS`;
+      // Para revivir basta una precisión de 50 m.
+      if (!position) return `${score} · Base: esperando GPS`;
+      if (position.accuracy > 50) return `${score} · Base: GPS ±${Math.round(position.accuracy)} m (hace falta ±50 m)`;
       const metres = distanceM(position, camp);
-      if (metres > Math.max(config.radius, 10)) { wave = 0; return `${score} · 🏠 a ${Math.round(metres)} m`; }
+      if (metres > Math.max(config.radius, 10)) { wave = 0; return `${score} · Base a ${Math.round(metres)} m`; }
       const current = dom.waves?.[team]?.at;
       if (!wave && current && time < current + waveMs) wave = current;
       else if (!wave) {
         transact(`waves/${team}`, (w) => (w && now() < w.at + waveMs ? undefined : { at: now() }));
       }
       if (wave && time >= wave + waveMs) revive();
-      return `${score} · 🏠 revives en ${clock(wave ? wave + waveMs - time + 999 : waveMs)}`;
+      return `${score} · Revives en ${clock(wave ? wave + waveMs - time + 999 : waveMs)}`;
     };
   },
 };
