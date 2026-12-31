@@ -4,7 +4,6 @@ export const ZONE_KEYS = ["zoneA", "zoneB", "zoneC"];
 const HOLD_MS = 5000; // para capturar o disputar
 const STALE_MS = 15000; // sin señal deja de contar
 const EXIT_M = 3; // margen de salida por saltos del GPS
-const NAMES = { red: "Navy SEALs", blue: "Army Rangers" };
 const clock = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -17,13 +16,14 @@ export function step(previous, teams, now) {
   let changed = false;
   if (cand !== z.cand) { z.cand = cand; z.candAt = now; changed = true; }
   const held = now - z.candAt >= HOLD_MS;
-  const bank = () => { if (z.owner && !z.paused) z[z.owner] += Math.max(0, now - z.at); z.at = now; };
+  // Superado el mínimo, el cambio vale desde que empezó la situación (candAt).
+  const bank = (t) => { if (z.owner && !z.paused) z[z.owner] += Math.max(0, t - z.at); z.at = t; };
   if (z.paused && (cand === "" || cand === z.owner)) {
     z.paused = false; z.at = now; changed = true;
   } else if (cand === "both" && held && z.owner && !z.paused) {
-    bank(); z.paused = true; changed = true;
+    bank(z.candAt); z.paused = true; changed = true;
   } else if (cand && cand !== "both" && cand !== z.owner && held) {
-    bank(); z.owner = cand; z.paused = false; changed = true;
+    bank(z.candAt); z.owner = cand; z.paused = false; changed = true;
   }
   return changed ? z : null;
 }
@@ -40,7 +40,7 @@ export function totals(zones = {}, now) {
 const mode = {
   name: "Dominación",
   description: "Captura zonas estando 5 segundos sin rivales dentro. Cada zona suma tiempo a tu equipo hasta que el rival la capture, " +
-    "y deja de sumar mientras esté disputada. Con reaparición por oleadas en el campamento. Gana quien acumule más tiempo; " +
+    "y deja de sumar mientras esté disputada. Con reaparición por oleadas en tu base (se sortea al crear la partida). Gana quien acumule más tiempo; " +
     "si hay empate se sigue jugando. Solo GPS (con 5 m de radio la señal puede fallar).",
   respawn: true,
   duration: { default: 20, min: 1, max: 180 },
@@ -52,11 +52,11 @@ const mode = {
   radius: { default: 10, options: [5, 10, 15, 20] },
   points: [
     ...ZONE_KEYS.map((key, i) => ({
-      key, label: `Zona ${"ABC"[i]}`, icon: `🚩${"ABC"[i]}`, text: `🚩${"ABC"[i]}`, circle: true,
+      key, label: `Zona ${"ABC"[i]}`, icon: "◎", text: "ABC"[i], circle: true, dot: true, radar: true,
       when: i ? { zones: i === 1 ? ["2", "3"] : "3" } : undefined,
     })),
-    { key: "campRed", label: "Campamento SEALs", icon: "⛺", text: "⛺ SEALs", circle: true, color: "red", minRadius: 10 },
-    { key: "campBlue", label: "Campamento Rangers", icon: "⛺", text: "⛺ Rangers", circle: true, color: "blue", minRadius: 10 },
+    { key: "campRed", label: "Base 1", icon: "🏠", text: "🏠", circle: true, dot: true, base: "red", color: "red", minRadius: 10 },
+    { key: "campBlue", label: "Base 2", icon: "🏠", text: "🏠", circle: true, dot: true, base: "blue", color: "blue", minRadius: 10 },
   ],
   // Zonas y campamentos no pueden solaparse.
   validate(config) {
@@ -68,6 +68,10 @@ const mode = {
       }
     }
     return "";
+  },
+  // Sorteo de bases: el organizador no decide cuál toca a cada equipo.
+  finalize(config) {
+    if (Math.random() < 0.5) [config.campRed, config.campBlue] = [config.campBlue, config.campRed];
   },
   // Nunca se gana por eliminación ni hay empate.
   evaluate({ config, startedAt, now, dom }) {
@@ -131,26 +135,28 @@ const mode = {
         last[key] = z;
         const el = markers[key];
         if (!el) continue;
-        el.textContent = `🚩${key.slice(-1)} ${NAMES[z.owner] || ""}`;
-        el.classList.toggle("neutral", !z.owner);
-        el.classList.toggle("red", z.owner === "red");
-        el.classList.toggle("blue", z.owner === "blue");
-        el.classList.toggle("contested", !!z.paused);
+        // Azul: la domina mi equipo. Rojo y latiendo: la domina el rival. Gris: libre o disputada.
+        const contested = !!z.paused || (z.cand === "both" && time - z.candAt >= HOLD_MS);
+        const mine = z.owner === (team || "blue");
+        el.querySelector(".zone-label").textContent = key.slice(-1);
+        el.classList.toggle("mine", !contested && !!z.owner && mine);
+        el.classList.toggle("enemy", !contested && !!z.owner && !mine);
+        el.classList.toggle("contested", contested);
       }
 
       const t = totals(dom.zones, time);
       const score = `SEALs ${clock(t.red)} · Rangers ${clock(t.blue)}`;
       if (!dead || over || !team) { wave = 0; return score; }
-      if (!good) return `${score} · ⛺ esperando GPS`;
+      if (!good) return `${score} · 🏠 esperando GPS`;
       const metres = distanceM(position, camp);
-      if (metres > Math.max(config.radius, 10)) { wave = 0; return `${score} · ⛺ a ${Math.round(metres)} m`; }
+      if (metres > Math.max(config.radius, 10)) { wave = 0; return `${score} · 🏠 a ${Math.round(metres)} m`; }
       const current = dom.waves?.[team]?.at;
       if (!wave && current && time < current + waveMs) wave = current;
       else if (!wave) {
         transact(`waves/${team}`, (w) => (w && now() < w.at + waveMs ? undefined : { at: now() }));
       }
       if (wave && time >= wave + waveMs) revive();
-      return `${score} · ⛺ revives en ${clock(wave ? wave + waveMs - time + 999 : waveMs)}`;
+      return `${score} · 🏠 revives en ${clock(wave ? wave + waveMs - time + 999 : waveMs)}`;
     };
   },
 };

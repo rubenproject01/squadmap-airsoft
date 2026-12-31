@@ -3,7 +3,11 @@ import { BUILD_FILL, BUILD_OPACITY, OTHERS_FILL, OTHERS_LINE, OTHERS_OPACITY } f
 export function zoneCircle(maplibregl, map, at, radius, point) {
   const el = document.createElement("div");
   el.className = `mode-zone${point.green ? " green" : ""}${point.color ? ` ${point.color}` : ""}`;
-  el.textContent = point.text || "";
+  if (point.dot) {
+    el.classList.add(point.base ? "base" : "objective");
+    el.innerHTML = `${point.radar ? '<i class="zone-radar"></i>' : ""}<i class="zone-dot"></i><span class="zone-label"></span>`;
+    el.lastChild.textContent = point.text;
+  } else el.textContent = point.text || "";
   const resize = () => {
     // Metros por píxel de MapLibre (teselas de 512 px) a esta latitud.
     const mpp = 40075016.686 * Math.cos((at.lat * Math.PI) / 180) / (512 * 2 ** map.getZoom());
@@ -58,7 +62,8 @@ export function createModeSetup({ maplibregl, box, toast }) {
     for (const p of activePoints()) {
       if (!points[p.key]) continue;
       if (p.circle && visible(mode.radius)) {
-        markers.push(zoneCircle(maplibregl, map, points[p.key], Math.max(Number(radius.value), p.minRadius || 0), p));
+        markers.push(zoneCircle(maplibregl, map, points[p.key], Math.max(Number(radius.value), p.minRadius || 0),
+          p.base ? { ...p, color: "neutral" } : p));
         continue;
       }
       const el = document.createElement("span");
@@ -162,6 +167,7 @@ export function createModeSetup({ maplibregl, box, toast }) {
       }
       const problem = mode.validate?.(config);
       if (problem) { toast(problem); return false; }
+      mode.finalize?.(config);
       return config;
     },
   };
