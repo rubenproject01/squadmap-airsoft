@@ -1161,6 +1161,7 @@ updateGameCaptainPlanRoute();
       }
       $("gps-status").textContent = "Estás muerto";
       toast("Sigues eliminado en esta partida.");
+      if (canRespawn() && state.watchId === null) startGps();
       return;
     }
 
@@ -1684,6 +1685,7 @@ function startGps() {
       } catch {}
       $("gps-status").textContent = `Activo · ±${Math.round(accuracy)} m`;
       $("last-position").textContent = new Date().toLocaleTimeString();
+      if (state.dead) return; // muerto: posición solo para volver al campamento
       const mySquad = squadFor(state.uid);
       applySquadTheme();
       addOrUpdateMarker(`player-${state.uid}`, {
@@ -2438,7 +2440,44 @@ let matchMarkers = [];
 let matchUnsub = null;
 let wakeLock = null;
 let modeAction = null;
+let zoneElements = {};
+let domUnsub = null;
+let reviving = false;
+const canRespawn = () => !!getMode(state.lobbyInfo?.mode).respawn;
+async function reviveOwnPlayer() {
+  if (reviving || !state.dead || state.gameOver) return;
+  reviving = true;
+  const { game, team, uid } = state;
+  try {
+    await flushPendingDeath();
+    if (localStorage.getItem(pendingDeathStorageKey())) return;
+    await update(dbRef(`games/${game}/teamStatus/${team}/${uid}`), { alive: true, deadAt: null });
+    await update(dbRef(`games/${game}/teamPlayers/${team}/${uid}`), {
+      dead: false, deadAt: null, deathLat: null, deathLng: null, online: true, lastSeen: serverTimestamp(),
+    });
+    if (state.game !== game) return;
+    state.dead = false;
+    removeMarker(`grave-${uid}`);
+    updateGameHeading();
+    refreshDeathButton();
+    $("enemy-mark-btn").disabled = false;
+    $("help-mark-btn").disabled = false;
+    updateCaptainOrderControls();
+    renderCaptainPlanGameControls();
+    if (state.watchId === null) startGps();
+    startDeviceOrientation();
+    if (micWanted()) setVoice(true);
+    publishPresence().catch(console.warn);
+    navigator.vibrate?.(600);
+    toast("¡Has revivido!");
+  } catch (e) {
+    console.warn("No se pudo revivir:", e);
+  } finally {
+    reviving = false;
+  }
+}
 function clearModeMarkers() {
+  zoneElements = {};
   matchMarkers.forEach((marker) => marker.remove());
   matchMarkers = [];
 }
@@ -2456,7 +2495,8 @@ function showModeMarkers(map, info, role, lobby) {
     el.textContent = p.icon;
     el.title = p.label;
     if (p.circle && info.modeConfig.radius) {
-      matchMarkers.push(zoneCircle(maplibregl, map, at, info.modeConfig.radius, p));
+      matchMarkers.push(zoneCircle(maplibregl, map, at, Math.max(info.modeConfig.radius, p.minRadius || 0), p));
+      zoneElements[p.key] = matchMarkers.at(-1).el;
       continue;
     }
     matchMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map));
@@ -2661,6 +2701,8 @@ function stopMatch() {
   state.teamStatus = null;
   matchUnsub?.();
   matchUnsub = null;
+  domUnsub?.();
+  domUnsub = null;
   wakeLock?.release().catch(() => {});
   wakeLock = null;
   $("mode-action-btn").classList.add("hidden");
@@ -2706,6 +2748,10 @@ async function startMatch(game) {
   };
   showModeMarkers(state.map, info, role, lobby);
   const hud = !!mode.objective && (!mode.role || !!lobby?.[role]);
+  const live = mode.createLive?.({
+    db: { dbRef, set, runTransaction, serverTimestamp }, path: `games/${game}/domination`,
+    uid: state.uid, team: state.team, config: state.match.config, now: serverNow, markers: zoneElements, toast,
+  });
   $("mode-hud").classList.toggle("hidden", !hud);
   const render = () => {
     const match = state.match;
@@ -2720,6 +2766,12 @@ async function startMatch(game) {
     if (hud) $("mode-objective").textContent = holding
       ? `🏁 ¡Aguanta en la zona! ${holding} s`
       : mode.objective(context);
+    if (live) {
+      $("mode-objective").textContent = live({
+        dom: match.dom, position: state.currentLocation, dead: state.dead, over: state.gameOver, revive: reviveOwnPlayer,
+      }) || mode.objective(context);
+      checkGameWinner().catch(console.error);
+    }
     modeAction = state.dead || state.gameOver ? null : mode.action?.(context) || null;
     $("mode-action-btn").classList.toggle("hidden", !modeAction);
     if (!holdTimer) {
@@ -2731,12 +2783,18 @@ async function startMatch(game) {
     if (!match.config.durationMin || !match.startedAt) return;
     const end = mode.deadline?.(context) ?? match.startedAt + match.config.durationMin * 60000;
     const left = Math.max(0, Math.ceil((end - serverNow()) / 1000));
-    $("mode-timer").textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    $("mode-timer").textContent = live && !left ? "⏱ Prórroga"
+      : `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     if (armed && left && left <= 30) beep();
     if (!left) checkGameWinner().catch(console.error);
   };
   $("mode-timer").textContent = "";
   matchTimer = setInterval(render, 1000);
+  if (live) {
+    domUnsub = onValue(dbRef(`games/${game}/domination`), (snap) => {
+      if (state.match) state.match.dom = snap.val() || {};
+    }, (e) => toast(`Error en Dominación: ${e.message}`));
+  }
   if (mode.action) {
     // La alarma necesita la app abierta: intentar que la pantalla no se apague.
     navigator.wakeLock?.request("screen").then((lock) => { wakeLock = lock; }).catch(() => {});
@@ -4513,8 +4571,10 @@ async function checkGameWinner() {
         }));
 
   const endedAt = serverNow();
+  const zoneMs = state.match.mode.zoneMs?.(state.match, endedAt);
 
   const result = {
+    ...(zoneMs && { zoneMs }),
     winnerTeam,
     reason,
     loserTeam: winnerTeam === "draw" ? "draw" : winnerTeam === "red" ? "blue" : "red",
@@ -4683,7 +4743,8 @@ function applyLocalDeathState() {
   if (state.map) state.map.getCanvas().style.cursor = "";
   updateCaptainOrderControls();
   renderCaptainPlanGameControls();
-  if (state.watchId !== null && navigator.geolocation) {
+  // Con reaparición el GPS sigue activo para detectar el campamento.
+  if (!canRespawn() && state.watchId !== null && navigator.geolocation) {
     navigator.geolocation.clearWatch(state.watchId);
     state.watchId = null;
   }

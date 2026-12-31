@@ -1288,3 +1288,11 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .stats-summary { line-height: 1.35; }
 .stats-table tr.stats-better td { color: #4ade80; }
 
+
+/* Dominación */
+.mode-zone { white-space: nowrap; }
+.mode-zone.neutral { background: radial-gradient(circle closest-side, #d1d5dbcc, #d1d5db66 65%, #d1d5db00); }
+.mode-zone.red { background: radial-gradient(circle closest-side, #ef4444cc, #ef444466 65%, #ef444400); }
+.mode-zone.blue { background: radial-gradient(circle closest-side, #2388d1cc, #2388d166 65%, #2388d100); }
+.mode-zone.contested { animation: zone-contested .8s infinite alternate; }
+@keyframes zone-contested { to { filter: brightness(1.8) saturate(.4); } }

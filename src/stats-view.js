@@ -55,7 +55,7 @@ export function createStatsView({ arenas, modes, box, status }) {
       <p class="stats-summary">${s.played} partidas jugadas${
         s.played ? ` (${s.captain.count} como capitán)<br>${hours(s.timeMs)}` : ""}</p>
       ${title("Resumen")}
-      ${table(["Detalle", "Tú", "% Tú", "% Resto"], [
+      ${table(["Detalle", "Tú", "%", "% Resto"], [
         detail("Ganadas", s.wins),
         detail("Ganadas como capitán", s.captainWins),
         detail("Sobrevividas", s.survived),
@@ -68,16 +68,18 @@ export function createStatsView({ arenas, modes, box, status }) {
           better: higher(m.mine, m.rest, clock),
         }))) : "<p class=\"muted\">Sin partidas todavía.</p>"}
       ${title("Datos del modo de juego")}
-      ${table(["Detalle", " % Tú", " % Resto"], [
+      ${table(["Métrica", "Tú", "Resto"], [
         special("Bombas activadas", s.armed),
         special("Bombas desactivadas", s.defused),
         special("Sobrevives siendo VIP", s.vipSurvived),
         special("Asesinando al VIP", s.vipKilled),
+        { cells: ["Tiempo dominando zonas (media)", clock(s.zoneTime.mine), clock(s.zoneTime.rest)],
+          better: higher(s.zoneTime.mine, s.zoneTime.rest, clock) },
       ])}
       ${title("Top 10 compañeros")}
-      ${s.mates.length ? table(["Jugador", "Partidas", "Victorias", "Tu superv."],
+      ${s.mates.length ? table(["Jugador", "Juntos", "Victorias", "Tu superv."],
         s.mates.map((m, i) => ({ cells: [`${i + 1}. ${esc(m.name)}`, m.together,
-          pct(m.wins / m.together), pct(m.survived / m.together)] })))
+          pct(m.wins / m.together), m.lives ? pct(m.survived / m.lives) : ""] })))
         : "<p class=\"muted\">Aparecerán con al menos 3 partidas juntos.</p>"}`;
   }
   box.querySelectorAll("select, input").forEach((el) => el.addEventListener("change", render));

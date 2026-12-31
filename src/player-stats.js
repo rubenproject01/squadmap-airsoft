@@ -43,6 +43,7 @@ export async function recordHistory(game, result) {
       endedAt: result.endedAt,
       durationMs,
       winnerTeam: result.winnerTeam,
+      zoneMs: result.zoneMs || null,
       vip: info?.mode === "VIP" ? vip || "" : "",
       attackTeam: info?.mode === "Bomba" ? info.modeConfig?.attackTeam || "" : "",
       armedBy: bomb?.armed?.uid || "",
@@ -65,7 +66,7 @@ export async function loadHistory() {
 const emptyPlayer = () => ({
   played: 0, timeMs: 0, wins: 0, survived: 0, captain: 0, captainWins: 0, captainSurvived: 0,
   attack: 0, armed: 0, defend: 0, defused: 0, asVip: 0, vipSurvived: 0, vsVip: 0, vipKilled: 0,
-  modes: {},
+  modes: {}, lives: 0, captainLives: 0, domPlayed: 0, zoneMs: 0,
 });
 const ratio = (n, d) => (d ? n / d : null);
 const average = (values) => {
@@ -88,13 +89,17 @@ export function computeStats(history, uid, { arena = "", mode = "", from = 0, to
       s.played++;
       s.timeMs += g.durationMs;
       s.wins += won;
-      s.survived += p.alive;
+      const dom = g.mode === "Dominación"; // con reaparición no se mide la supervivencia
+      s.lives += !dom;
+      s.captainLives += !dom && p.captain;
+      s.survived += !dom && p.alive;
+      if (dom && g.zoneMs) { s.domPlayed++; s.zoneMs += g.zoneMs[p.team] || 0; }
       s.captain += p.captain;
       s.captainWins += p.captain && won;
-      s.captainSurvived += p.captain && p.alive;
+      s.captainSurvived += !dom && p.captain && p.alive;
       const m = (s.modes[g.mode] ||= { played: 0, survivalMs: 0 });
       m.played++;
-      m.survivalMs += p.survivalMs;
+      m.survivalMs += p.survivalMs || 0;
       if (g.attackTeam) {
         if (p.team === g.attackTeam) { s.attack++; s.armed += g.armedBy === id; }
         else { s.defend++; s.defused += g.defusedBy === id; }
@@ -109,10 +114,11 @@ export function computeStats(history, uid, { arena = "", mode = "", from = 0, to
     if (!me) continue;
     for (const [id, p] of Object.entries(players)) {
       if (id === uid || p.team !== me.team) continue;
-      const mate = mates.get(id) || { name: p.name, together: 0, wins: 0, survived: 0, last: 0 };
+      const mate = mates.get(id) || { name: p.name, together: 0, wins: 0, survived: 0, lives: 0, last: 0 };
       mate.together++;
       mate.wins += g.winnerTeam === me.team;
-      mate.survived += me.alive; // tu supervivencia, no la suya
+      mate.lives += g.mode !== "Dominación";
+      mate.survived += g.mode !== "Dominación" && me.alive; // tu supervivencia, no la suya
       if (g.endedAt >= mate.last) { mate.last = g.endedAt; mate.name = p.name; }
       mates.set(id, mate);
     }
@@ -125,16 +131,17 @@ export function computeStats(history, uid, { arena = "", mode = "", from = 0, to
     mine: ratio(mine[num], mine[den]),
     rest: average(others.map((s) => ratio(s[num], s[den]))),
   });
-  const modeNames = [...new Set(games.map((g) => g.mode))];
+  const modeNames = [...new Set(games.map((g) => g.mode))].filter((name) => name !== "Dominación");
   return {
     played: mine.played,
     timeMs: mine.timeMs,
     created: games.filter((g) => g.createdBy === uid).length,
     wins: metric("wins", "played"),
-    survived: metric("survived", "played"),
+    survived: metric("survived", "lives"),
     captain: metric("captain", "played"),
     captainWins: metric("captainWins", "captain"),
-    captainSurvived: metric("captainSurvived", "captain"),
+    captainSurvived: metric("captainSurvived", "captainLives"),
+    zoneTime: metric("zoneMs", "domPlayed"), // media por partida
     modes: modeNames.map((name) => ({
       name,
       played: mine.modes[name]?.played || 0,
