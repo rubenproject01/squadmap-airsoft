@@ -547,7 +547,23 @@ async function getCurrentGame(uid) {
   return snap.exists() ? snap.val() : null;
 }
 
+// Libera a todos los participantes de una partida cerrada. Devuelve cuántos no se pudo.
+async function releaseAllPlayers(game) {
+  const read = (path) => get(dbRef(`games/${game}/${path}`)).then((s) => s.val() || {}).catch(() => ({}));
+  const [lobby, red, blue, redStatus, blueStatus] = await Promise.all(
+    ["lobby", "teamPlayers/red", "teamPlayers/blue", "teamStatus/red", "teamStatus/blue"].map(read));
+  const uids = Object.keys({ ...lobby, ...red, ...blue, ...redStatus, ...blueStatus });
+  const done = await Promise.allSettled(uids.map((uid) => releaseGame(uid, game)));
+  return done.filter((r) => r.status === "rejected").length;
+}
+
 async function reserveGame(uid, game) {
+  // Una reserva que apunta a una partida cerrada no bloquea.
+  const previous = await getCurrentGame(uid);
+  if (previous && previous !== game) {
+    const status = await get(dbRef(`games/${previous}/info/status`)).catch(() => null);
+    if (status?.val() === "closed") await releaseGame(uid, previous);
+  }
 
   const result = await runTransaction(
     dbRef(`playerCurrentGame/${uid}`),
@@ -953,9 +969,15 @@ function renderLobbyBases() {
     for (const team of ["red", "blue"]) {
       const at = team === "red" ? config.campRed : config.campBlue;
       zoneCircle(maplibregl, baseMap, at, Math.max(config.radius, 10),
-        { dot: true, base: team, color: team, text: team === state.team ? "🏠 Tu base" : "🏠 Rival" });
+        { dot: true, base: team, color: team, text: team === state.team ? "Tu base" : "Rival" });
     }
-    baseMap.fitBounds(new maplibregl.LngLatBounds(config.campRed, config.campRed).extend(config.campBlue),
+    const bounds = new maplibregl.LngLatBounds(config.campRed, config.campRed).extend(config.campBlue);
+    ["zoneA", "zoneB", "zoneC"].forEach((zone, i) => {
+      if (!config[zone]) return;
+      zoneCircle(maplibregl, baseMap, config[zone], config.radius, { dot: true, radar: true, text: "ABC"[i] });
+      bounds.extend(config[zone]);
+    });
+    baseMap.fitBounds(bounds,
       { padding: 50, maxZoom: 18, duration: 0 });
   }
   baseMap?.resize();
@@ -1518,7 +1540,6 @@ async function confirmCaptainStart() {
       uid: state.uid,
       confirmedAt: Date.now(),
     });
-    toast(`El equipo ${team === "red" ? "Red" : "Blue"} ha confirmado el inicio.`);
   } catch (e) {
     if (button) button.disabled = false;
     toast(`No se pudo confirmar: ${e.message}`);
@@ -2527,7 +2548,7 @@ function showModeMarkers(map, info, role, lobby) {
     if (p.circle && info.modeConfig.radius) {
       matchMarkers.push(zoneCircle(maplibregl, map, at, Math.max(info.modeConfig.radius, p.minRadius || 0), p));
       zoneElements[p.key] = matchMarkers.at(-1).el;
-      if (p.base && p.base === state.team) zoneElements[p.key].querySelector(".zone-label").textContent = "🏠 Tu base";
+      if (p.base && p.base === state.team) zoneElements[p.key].querySelector(".zone-label").textContent = "Tu base";
       continue;
     }
     matchMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map));
@@ -4277,7 +4298,7 @@ if (p.kind === "order") {
       el.style.pointerEvents = p.active ? "auto" : "none";
       bindHoldMarkerPress(el);
     }
-    if (p.kind === "grave") el.textContent = "🪦";
+    if (p.kind === "grave") el.textContent = "💀";
     if (isOwnPlayer) {
   el.innerHTML = `
     <span class="own-player-cone"></span>
@@ -4637,6 +4658,7 @@ async function checkGameWinner() {
         "closed"
       );
 
+      await releaseAllPlayers(state.game);
       console.log("Partida finalizada automáticamente.");
     }
   } catch (e) {
@@ -4702,7 +4724,7 @@ const playerRows = players.map(player => {
   const color = team === "red" ? "#ef4444" : "#2388d1";
 
   const marker = dead
-  ? `<span class="result-player-marker result-player-dead">🪦</span>`
+  ? `<span class="result-player-marker result-player-dead">💀</span>`
   : `<span class="result-player-marker result-player-dead">🏅</span>`;
 
   return `
@@ -5484,35 +5506,10 @@ async function closeAdminGame() {
       throw new Error("La partida ya está finalizada.");
     }
 
-    const lobbySnap = await get(
-      dbRef(`games/${game}/lobby`)
-    );
-
-    const players = lobbySnap.val() || {};
-
-    const changes = {
-      [`games/${game}/info/status`]: "closed"
-    };
-
-    // Liberar las reservas de los jugadores
-    for (const uid of Object.keys(players)) {
-      // Un organizador no puede leer reservas de otras partidas.
-      const reservation = await get(
-        dbRef(`playerCurrentGame/${uid}`)
-      ).catch((e) => {
-        if (state.uid === ADMIN_UID) throw e;
-        return null;
-      });
-
-      if (reservation?.val() === game) {
-        changes[`playerCurrentGame/${uid}`] = null;
-      }
-    }
-
-    // Aplicar todos los cambios
-    await update(dbRef(), changes);
-
-    toast("Partida finalizada. Todos los jugadores liberados.");
+    await set(dbRef(`games/${game}/info/status`), "closed");
+    const pending = await releaseAllPlayers(game);
+    toast(pending ? `Partida finalizada, pero ${pending} jugador(es) siguen asignados.`
+      : "Partida finalizada. Todos los jugadores liberados.");
 
     await loadAdminGames("");
 await watchAdminGame();
