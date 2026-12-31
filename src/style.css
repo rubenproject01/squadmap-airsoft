@@ -1288,11 +1288,27 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .stats-summary { line-height: 1.35; }
 .stats-table tr.stats-better td { color: #4ade80; }
 
-
-/* Dominación */
+/* Dominación: punto central, casa y sonar */
 .mode-zone { white-space: nowrap; }
-.mode-zone.neutral { background: radial-gradient(circle closest-side, #d1d5dbcc, #d1d5db66 65%, #d1d5db00); }
-.mode-zone.red { background: radial-gradient(circle closest-side, #ef4444cc, #ef444466 65%, #ef444400); }
-.mode-zone.blue { background: radial-gradient(circle closest-side, #2388d1cc, #2388d166 65%, #2388d100); }
-.mode-zone.contested { animation: zone-contested .8s infinite alternate; }
-@keyframes zone-contested { to { filter: brightness(1.8) saturate(.4); } }
+#lobby-bases-map { height: 220px; border-radius: 12px; overflow: hidden; }
+.zone-dot { position: absolute; left: calc(50% - 5px); top: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px #000; }
+.zone-label { position: absolute; left: 50%; transform: translateX(-50%); font-size: 14px; }
+.mode-zone.base .zone-label { bottom: calc(50% + 7px); }
+.mode-zone.objective .zone-label { top: calc(50% + 7px); }
+.zone-radar { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(transparent 260deg, #ffffffb0); animation: zone-sweep 2.5s linear infinite; }
+@keyframes zone-sweep { to { transform: rotate(360deg); } }
+
+/* Bases blancas */
+.mode-zone.base { background: radial-gradient(circle closest-side, #ffffffe6, #ffffff99 65%, #ffffff00); }
+.mode-zone.base .zone-dot { background: #111827; box-shadow: 0 0 0 2px #fff; }
+
+/* Zonas: el color va en ::before para latir sin mover el marcador */
+.mode-zone.objective { --zone: #9ca3af; background: none; }
+.mode-zone.objective::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--zone), var(--zone) 35%, transparent); }
+.mode-zone.objective.mine { --zone: #2563eb; }
+.mode-zone.objective.enemy { --zone: #ef4444; }
+.mode-zone.enemy::before, .mode-zone.contested::before { animation: zone-pulse .7s ease-in-out infinite alternate; }
+.mode-zone.enemy .zone-radar, .mode-zone.contested .zone-radar {
+  animation: zone-sweep 2.5s linear infinite, zone-pulse .7s ease-in-out infinite alternate; }
+@keyframes zone-pulse { to { scale: 1.1; } }

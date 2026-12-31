@@ -932,7 +932,37 @@ function subscribeSquads() {
     },
   );
 }
+// Sala de espera: cada jugador descubre qué base le ha tocado.
+let baseMap = null;
+let baseMapKey = "";
+function renderLobbyBases() {
+  const config = state.lobbyInfo?.modeConfig;
+  const own = state.team === "red" ? config?.campRed : state.team === "blue" ? config?.campBlue : null;
+  $("lobby-bases").classList.toggle("hidden", !own);
+  const key = own ? `${state.game}-${state.team}` : "";
+  if (key !== baseMapKey) {
+    baseMap?.remove();
+    baseMap = null;
+    baseMapKey = key;
+    if (!own) return;
+    baseMap = new maplibregl.Map({
+      container: $("lobby-bases-map"), center: own, zoom: 17, maxZoom: 19, attributionControl: { compact: true },
+      style: { version: 8, sources: { osm: { type: "raster", tileSize: 256, attribution: "© OpenStreetMap",
+        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"] } }, layers: [{ id: "osm", type: "raster", source: "osm" }] },
+    });
+    for (const team of ["red", "blue"]) {
+      const at = team === "red" ? config.campRed : config.campBlue;
+      zoneCircle(maplibregl, baseMap, at, Math.max(config.radius, 10),
+        { dot: true, base: team, color: team, text: team === state.team ? "🏠 Tu base" : "🏠 Rival" });
+    }
+    baseMap.fitBounds(new maplibregl.LngLatBounds(config.campRed, config.campRed).extend(config.campBlue),
+      { padding: 50, maxZoom: 18, duration: 0 });
+  }
+  baseMap?.resize();
+}
+
 function renderLobby() {
+  renderLobbyBases();
   renderTeams("lobby-teams", state.lobby, state.captains);
   if (!state.started) {
     showModeMarkers(state.planningMap, state.lobbyInfo, state.vip, state.lobby);
@@ -2497,6 +2527,7 @@ function showModeMarkers(map, info, role, lobby) {
     if (p.circle && info.modeConfig.radius) {
       matchMarkers.push(zoneCircle(maplibregl, map, at, Math.max(info.modeConfig.radius, p.minRadius || 0), p));
       zoneElements[p.key] = matchMarkers.at(-1).el;
+      if (p.base && p.base === state.team) zoneElements[p.key].querySelector(".zone-label").textContent = "🏠 Tu base";
       continue;
     }
     matchMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map));
