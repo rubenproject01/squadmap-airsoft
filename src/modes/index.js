@@ -7,7 +7,7 @@ import domination from "./domination.js";
 const pending = (name, idea) => ({
   ...duel,
   name,
-  description: `${idea} Reglas propias en desarrollo: por ahora se gana como en Duelo de equipos.`,
+  description: `${idea} En desarrollo: por ahora se gana como en Duelo de equipos.`,
 });
 
 export const MODES = [
@@ -20,3 +20,14 @@ export const MODES = [
 ];
 
 export const getMode = (name) => MODES.find((m) => m.name === name) || duel;
+
+// Ficha común: objetivo, tiempo, reapariciones y GPS.
+export function describeMode(mode, config) {
+  const gps = typeof mode.gps === "function" ? mode.gps(config || {}) : mode.gps;
+  return [
+    `Objetivo: ${mode.description}`,
+    `Tiempo de juego: ${mode.duration ? "SÍ" : "NO"}`,
+    `Reapariciones: ${mode.respawn ? "SÍ (por oleadas en tu base)" : "NO"}`,
+    `GPS requerido: ${gps ? "SÍ" : "NO"}`,
+  ].join("\n");
+}

@@ -39,9 +39,8 @@ export function totals(zones = {}, now) {
 
 const mode = {
   name: "Dominación",
-  description: "Captura zonas estando 5 segundos sin rivales dentro. Cada zona suma tiempo a tu equipo hasta que el rival la capture, " +
-    "y deja de sumar mientras esté disputada. Con reaparición por oleadas en tu base (se sortea al crear la partida). Gana quien acumule más tiempo; " +
-    "si hay empate se sigue jugando. Solo GPS (con 5 m de radio la señal puede fallar).",
+  description: "Acumular más tiempo dominando zonas que el rival; cada captura o disputa necesita 5 segundos.",
+  gps: true,
   respawn: true,
   duration: { default: 20, min: 1, max: 180 },
   fields: [

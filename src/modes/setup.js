@@ -29,7 +29,6 @@ export function createModeSetup({ maplibregl, box, toast }) {
     <label data-time>Tiempo para la misión (minutos)<input type="number" inputmode="numeric"></label>
     <label data-radius>Radio de llegada<select></select></label>
     <div data-points><div class="mode-point-buttons"></div>
-      <p class="hint">Elige un punto y toca el mapa para marcarlo.</p>
       <div class="mode-setup-map"></div></div>`;
   const q = (s) => box.querySelector(s);
   const time = q("[data-time] input");
@@ -77,9 +76,13 @@ export function createModeSetup({ maplibregl, box, toast }) {
       b.className = p.key === active ? "primary" : "quiet";
       b.textContent = `${p.icon} ${p.label}${points[p.key] ? " ✓" : p.optional ? " (opc.)" : ""}`.trim();
       b.classList.toggle("has-base-icon", !!p.base);
+      b.classList.toggle("zone-button", !!p.radar);
+      b.classList.toggle("base-button", !!p.base);
       b.onclick = () => { active = p.key; draw(); };
       return b;
     }));
+    const firstBase = q(".mode-point-buttons .base-button");
+    if (firstBase) firstBase.before(Object.assign(document.createElement("i"), { className: "row-break" }));
   }
 
   function showArena() {

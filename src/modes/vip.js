@@ -9,8 +9,8 @@ export function distanceM(a, b) {
 
 export default {
   name: "VIP",
-  description: "Un único jugador es el VIP. Su equipo debe llevarlo hasta el destino y aguantar allí 30 segundos antes de que acabe el tiempo. " +
-    "El rival gana si elimina al VIP o si se agota el tiempo. Eliminar a todo un equipo también da la victoria.",
+  description: "Llevar al VIP al destino y aguantar 30 segundos. El rival gana si elimina al VIP o se agota el tiempo.",
+  gps: true,
 
   // Lo que se pide al crear la partida (lo dibuja modes/setup.js).
   duration: { default: 20, min: 1, max: 180 },
