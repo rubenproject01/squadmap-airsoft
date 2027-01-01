@@ -13,7 +13,7 @@ export default {
   gps: true,
 
   // Lo que se pide al crear la partida (lo dibuja modes/setup.js).
-  duration: { default: 20, min: 1, max: 180 },
+  duration: { default: 15, min: 10, max: 30, options: [10, 15, 20, 25, 30] },
   radius: { default: 15, options: [10, 15, 25, 40] },
   points: [
     { key: "start", label: "Inicio VIP", icon: "🚩", text: "🚩", circle: true },

@@ -2,7 +2,6 @@ import duel from "./duel.js";
 import { distanceM } from "./vip.js";
 
 const other = (team) => (team === "red" ? "blue" : "red");
-const TEAMS = [["red", "Navy SEALs"], ["blue", "Army Rangers"]];
 const HOLD_SECONDS = { arm: 10, defuse: 15 };
 const ZONES = ["A", "B", "C", "D"];
 
@@ -42,9 +41,8 @@ export default {
   name: "Bomba",
   description: "Los atacantes deben activar la bomba y hacerla explotar; los defensores, impedirlo o desactivarla.",
   gps: (config) => config.method !== "codes",
-  duration: { default: 15, min: 1, max: 180 },
+  duration: { default: 15, min: 10, max: 30, options: [10, 15, 20, 25, 30] },
   fields: [
-    { key: "attackTeam", label: "Equipo atacante", options: TEAMS, default: "red" },
     { key: "method", label: "Cómo se activa", default: "gps",
       options: [["codes", "Códigos impresos"], ["gps", "Zonas GPS"]] },
     { key: "zones", label: "Zonas de activación", options: [1, 2, 3, 4, 5].map((n) => [n, n === 1 ? "1 zona" : `${n} zonas`]), default: 3,
@@ -52,12 +50,16 @@ export default {
     { key: "fuseMin", label: "Cuenta atrás de explosión", default: 5,
       options: [3, 5, 7, 10].map((m) => [m, `${m} minutos`]) },
   ],
-  radius: { default: 10, options: [5, 10, 15, 25], when: { method: "gps" } },
+  radius: { label: "Radio de zona", default: 10, options: [5, 10, 15, 25], when: { method: "gps" } },
   // Con GPS se marca al menos la zona A; las demás son opcionales.
   points: ZONES.map((name, i) => ({
     key: `zone${name}`, label: `Zona ${name}`, icon: `☢️${name}`, optional: i > 0, when: { method: "gps" },
     circle: true, text: name, // en el mapa se dibuja el alcance de la zona, no un icono
   })),
+  // El equipo atacante se sortea al crear la partida.
+  finalize(config) {
+    config.attackTeam = Math.random() < 0.5 ? "red" : "blue";
+  },
   // Códigos secretos: se crean con la partida y solo los ve quien la organiza.
   createSecrets(config) {
     if (config.method === "gps") return null;

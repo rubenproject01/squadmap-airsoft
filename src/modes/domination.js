@@ -48,7 +48,7 @@ const mode = {
     { key: "respawnMin", label: "Oleada de reaparición", default: 2,
       options: [1, 2, 3, 5].map((m) => [m, `${m} min`]) },
   ],
-  radius: { default: 10, options: [5, 10, 15, 20] },
+  radius: { label: "Radio de zona", default: 10, options: [5, 10, 15, 20] },
   points: [
     ...ZONE_KEYS.map((key, i) => ({
       key, label: `Zona ${"ABC"[i]}`, icon: "◎", text: "ABC"[i], circle: true, dot: true, radar: true,

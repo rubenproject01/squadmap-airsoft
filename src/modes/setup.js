@@ -8,6 +8,7 @@ export function zoneCircle(maplibregl, map, at, radius, point) {
     el.innerHTML = `${point.radar ? '<i class="zone-radar"></i>' : ""}<i class="zone-dot"></i><span class="zone-label"></span>`;
     el.lastChild.textContent = point.text;
   } else el.textContent = point.text || "";
+  if (point.side) el.classList.add(point.side);
   const resize = () => {
     // Metros por píxel de MapLibre (teselas de 512 px) a esta latitud.
     const mpp = 40075016.686 * Math.cos((at.lat * Math.PI) / 180) / (512 * 2 ** map.getZoom());
@@ -26,12 +27,12 @@ export function createModeSetup({ maplibregl, box, toast }) {
   let markers = [];
   box.innerHTML = `
     <div data-fields></div>
-    <label data-time>Tiempo para la misión (minutos)<input type="number" inputmode="numeric"></label>
-    <label data-radius>Radio de llegada<select></select></label>
+    <label data-time><span></span><input type="number" inputmode="numeric"><select></select></label>
+    <label data-radius><span></span><select></select></label>
     <div data-points><div class="mode-point-buttons"></div>
       <div class="mode-setup-map"></div></div>`;
   const q = (s) => box.querySelector(s);
-  const time = q("[data-time] input");
+  let time = q("[data-time] input");
   const radius = q("[data-radius] select");
   radius.addEventListener("change", () => { if (activePoints().length) draw(); });
 
@@ -139,7 +140,16 @@ export function createModeSetup({ maplibregl, box, toast }) {
         return label;
       }));
       q("[data-time]").classList.toggle("hidden", !mode.duration);
-      if (mode.duration) Object.assign(time, { min: mode.duration.min, max: mode.duration.max, value: mode.duration.default });
+      const choices = mode.duration?.options;
+      const input = q("[data-time] input"), list = q("[data-time] select");
+      input.classList.toggle("hidden", !!choices);
+      list.classList.toggle("hidden", !choices);
+      time = choices ? list : input;
+      q("[data-time] span").textContent = choices ? "Tiempo para la misión" : "Tiempo para la misión (minutos)";
+      q("[data-radius] span").textContent = mode.radius?.label || "Radio de llegada";
+      if (choices) list.replaceChildren(...choices.map((m) => new Option(`${m} min`, m)));
+      if (mode.duration) Object.assign(time, choices ? { value: mode.duration.default }
+        : { min: mode.duration.min, max: mode.duration.max, value: mode.duration.default });
       if (mode.radius) {
         radius.replaceChildren(...mode.radius.options.map((m) => new Option(`${m} metros`, m)));
         radius.value = mode.radius.default;
