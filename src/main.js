@@ -3,7 +3,7 @@ document.getElementById("current-year").textContent =
 
 import maplibregl from "maplibre-gl";
 import { FIELD, ARENAS, selectArena, OTHERS_FILL, OTHERS_LINE, OTHERS_OPACITY, BUILD_FILL, BUILD_LINE, BUILD_OPACITY } from "./field.js";
-import { MODES, getMode } from "./modes/index.js";
+import { MODES, getMode , describeMode } from "./modes/index.js";
 import { createModeSetup, zoneCircle } from "./modes/setup.js";
 import { normalizeCode, formatCode, lockedTeam, CODE_LENGTH } from "./modes/bomb.js";
 import { beep, siren, announce, captainDown, vibrate, muteWhen, stopAlerts } from "./modes/alarm.js";
@@ -2481,7 +2481,7 @@ async function applyGameSettings(game) {
   const info = (await get(dbRef(`games/${game}/info`))).val() || {};
   useArena(info.arena);
   $("lobby-settings").textContent = settingsLabel(info);
-  $("lobby-mode-desc").textContent = getMode(info.mode).description;
+  $("lobby-mode-desc").textContent = describeMode(getMode(info.mode), info.modeConfig);
   state.lobbyInfo = info;
 }
 
@@ -2875,9 +2875,13 @@ for (const [id, options] of [
 let modeSetup = null;
 function renderModeSetup() {
   const mode = getMode($("new-game-mode").value);
-  $("new-game-mode-desc").textContent = mode.description;
+  const describe = () => {
+    $("new-game-mode-desc").textContent = describeMode(mode, { method: $("mode-setup").querySelector('[data-key="method"]')?.value });
+  };
+  $("mode-setup").onchange = describe;
   modeSetup ??= createModeSetup({ maplibregl, box: $("mode-setup"), toast });
   modeSetup.render(mode, ARENAS.find((a) => a.id === $("new-game-arena").value) || ARENAS[0]);
+  describe();
 }
 $("new-game-mode").addEventListener("change", renderModeSetup);
 $("new-game-arena").addEventListener("change", renderModeSetup);
@@ -5115,6 +5119,7 @@ async function assignMissingCredits() {
 function setupControlPanel() {
   const isAdmin = state.uid === ADMIN_UID;
   $("admin-title").textContent = isAdmin ? "Panel de administración" : "Crear partida";
+  $("create-game-title").classList.toggle("hidden", !isAdmin);
   $("admin-requests-section").classList.toggle("hidden", !isAdmin);
   $("admin-logout-btn").textContent = isAdmin ? "Salir" : "Volver";
   // No arrastrar la selección de una sesión anterior.
