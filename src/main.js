@@ -1,3 +1,4 @@
+import "./i18n.js";
 document.getElementById("current-year").textContent =
   new Date().getFullYear();
 

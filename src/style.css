@@ -1360,3 +1360,5 @@ select option { min-height: 23px; }
 .stats-summary { margin-top: 18px; padding-top: 14px; border-top: 1px solid #ffffff26; }
 #admin-control-title { font-weight: 400; }
 #admin-control-title strong { font-weight: 800; }
+.lang-switch { display: flex; gap: 6px; margin-bottom: 14px; }
+.lang-switch button { flex: 1; width: auto; margin: 0; padding: 8px 4px; font-size: .85rem; }
