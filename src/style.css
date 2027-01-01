@@ -1331,3 +1331,24 @@ select { height: 23px !important; min-height: 0 !important; padding-top: 0 !impo
 
 /* Bases en gris claro, con escudo y estrella */
 .mode-zone.base { background: radial-gradient(circle closest-side, #d1d5dbf2, #d1d5dbb3 65%, #d1d5db00); }
+
+/* Campos a rellenar y desplegables a media altura */
+input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]) {
+  height: 23px !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; border-radius: 7px !important; }
+#show-register-btn + #show-admin-btn { margin-top: 8px; height: 23px; min-height: 0; padding-top: 0; padding-bottom: 0; border-radius: 7px; }
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select::picker(select) { background: #101914; color: #fff; border: 1px solid #536459; border-radius: 7px; padding: 2px; }
+  select option { min-height: 23px; padding: 0 8px; }
+  select option:checked { background: #334238; }
+}
+/* Órdenes del capitán: mismo aire arriba que abajo */
+.captain-plan-game-controls .plan-game-squad-buttons { margin-top: 0; }
+/* Cabecera de partida */
+.game-toolbar .game-heading strong, .game-toolbar .game-heading small { font-size: 12px; }
+
+/* Estadísticas: resumen centrado y filas de la misma altura */
+.stats-summary { text-align: center; }
+.stats-table { font-size: 12px; }
+.stats-table th, .stats-table td { height: 40px; padding-top: 4px; padding-bottom: 4px; line-height: 1.25; vertical-align: middle; }
+.stats-table td:not(:first-child) { white-space: nowrap; }

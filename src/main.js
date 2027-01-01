@@ -242,6 +242,7 @@ function updateGameHeading() {
   $("game-label").textContent = `${state.game} - ${getMode(state.lobbyInfo?.mode).name}`;
   $("player-label").textContent =
     `${state.name} - ${squadName(squadFor(state.uid))}${state.dead ? " · MUERTO" : ""}`;
+  $("player-label").style.color = SQUAD_COLORS[squadFor(state.uid)] || "";
 }
 function askDeathConfirmation() {
   const dialog = $("death-confirm-dialog");
@@ -1458,10 +1459,11 @@ renderCaptainPlanGameControls();
           const key = `${kind}-${uid}`;
           if (mark?.expiresAt > serverNow()) {
             seen.add(key);
-            const isNewSos = kind === "help" && uid !== state.uid &&
+            const isNewMark = uid !== state.uid &&
               state.markerExpiries.get(key) !== mark.expiresAt;
             addOrUpdateMarker(key, { ...mark, kind, color: "#ef4444" });
-            if (isNewSos) announce("Help me. Help me.");
+            if (isNewMark && kind === "enemy") announce("Eyes on.");
+            else if (isNewMark && state.captains?.[state.team] === state.uid) announce("Mayday, Mayday.");
             state.markerExpiries.set(key, mark.expiresAt);
             setTimeout(() => {
               if (state.markerExpiries.get(key) === mark.expiresAt && serverNow() >= mark.expiresAt) {
@@ -1691,6 +1693,7 @@ function armCaptainOrder(squad) {
 
   state.orderSquad = squad;
   state.placingEnemy = false;
+  state.placingHelp = false;
   state.placingOrder = true;
 
   selectUniqueButton(`captain-order-${squad}-btn`);
@@ -1839,11 +1842,6 @@ async function placeTeamMark(kind, coordinates) {
   }
 }
 async function markHelp() {
-  if (!state.currentLocation) {
-    toast("Todavía no tenemos tu GPS. Espera a que se localice tu posición.");
-    return;
-  }
-
   if (!state.game || !state.started || state.dead) return;
 
   const confirmed = await askHelpConfirmation();
@@ -1854,9 +1852,17 @@ async function markHelp() {
   }
 
   state.placingEnemy = false;
+  state.placingHelp = false;
   state.placingOrder = false;
 
   selectUniqueButton("help-mark-btn");
+
+  // Con un error de 5 m o más (o sin GPS) se marca tocando el mapa.
+  if (!state.currentLocation || state.currentLocation.accuracy >= 5) {
+    state.placingHelp = true;
+    toast("Modo Ayuda activado: selecciona el punto en el mapa.");
+    return;
+  }
 
   await placeTeamMark("help", [
     state.currentLocation.lng,
@@ -2038,6 +2044,7 @@ function armEnemyMark() {
 
   state.placingOrder = false;
   state.placingEnemy = true;
+  state.placingHelp = false;
 
   selectUniqueButton("enemy-mark-btn");
 
@@ -3600,6 +3607,7 @@ state.planGamePlacingSquad = squad;
     discardUnfinishedRoutes(squad);
     state.planGamePendingPointSquad = null;
     state.placingEnemy = false;
+    state.placingHelp = false;
     state.placingOrder = false;
     selectUniqueButton(null);
     if (state.map) state.map.getCanvas().style.cursor = "crosshair";
@@ -4218,7 +4226,11 @@ fitMapToVisibleCaptainPlans(false);
       placeCaptainOrder(state.orderSquad || "alfa", state.mapClick);
     } else if (state.placingEnemy) {
       state.placingEnemy = false;
+      state.placingHelp = false;
       placeTeamMark("enemy", state.mapClick);
+    } else if (state.placingHelp) {
+      state.placingHelp = false;
+      if (!state.dead && !state.gameOver) placeTeamMark("help", state.mapClick);
     }
     state.mapClick = null;
   });
@@ -4685,6 +4697,7 @@ function showGameResult(result) {
 
   state.currentLocation = null;
   state.placingEnemy = false;
+  state.placingHelp = false;
   state.placingOrder = false;
 
   ["leave-btn", "enemy-mark-btn", "help-mark-btn"].forEach((id) => {
@@ -4795,6 +4808,7 @@ function applyLocalDeathState() {
   }
   stopDeviceOrientation();
   state.placingEnemy = false;
+  state.placingHelp = false;
   state.placingOrder = false;
   state.planGamePlacingSquad = null;
   if (state.map) state.map.getCanvas().style.cursor = "";
@@ -4994,6 +5008,7 @@ state.captainPlans = {};
   state.currentLocation = null;
   state.mapClick = null;
   state.placingEnemy = false;
+  state.placingHelp = false;
   state.placingOrder = false;
   state.gameClosing = false;
 
@@ -5373,8 +5388,29 @@ function renderAdminGame() {
   }
   updateAdminAccess();
 }
+async function leaveAdminTeam() {
+  const g = state.adminGame, uid = state.uid, team = state.adminLobby?.[uid]?.team;
+  if (!g || !team) return;
+  const drop = (path) => remove(dbRef(`games/${g}/${path}`)).catch((e) => console.warn(`Salida (${path}):`, e.message));
+  try {
+    if (state.adminInfo?.status === "active" || state.adminGameStatus !== "waiting") throw Error("La partida ya no está en espera.");
+    if (state.adminCaptains?.[team] === uid) {
+      await drop(`startConfirmations/${team}`);
+      await drop(`captains/${team}`);
+    }
+    await drop(`teamStatus/${team}/${uid}`);
+    await remove(dbRef(`games/${g}/lobby/${uid}`));
+    await releaseGame(uid, g);
+    state.adminJoinedTeam = "";
+    toast("Ya no participas como jugador.");
+  } catch (e) { toast(e.message); }
+}
 function updateAdminAccess() {
   const g = state.adminGame;
+  $("admin-control-title").textContent = `Gestión equipos partida ${g || ""}`.trim();
+  const waiting = !!g && state.adminGameStatus === "waiting" && !state.adminInLobby;
+  $("admin-game-help").classList.toggle("hidden", !waiting);
+  $("admin-leave-team-btn").classList.toggle("hidden", !waiting || !state.adminLobby?.[state.uid]);
   const joined = !!state.adminLobby?.[state.uid];
   const bothCaptains = !!state.adminCaptains?.red && !!state.adminCaptains?.blue;
   const needsVip = !!getMode(state.adminMode).role && !state.adminVip;
@@ -5390,12 +5426,12 @@ function updateAdminAccess() {
   if (access) {
     access.classList.toggle("hidden", !g || !bothCaptains || needsVip || state.adminInLobby);
     access.disabled = joined && !state.adminLobby[state.uid]?.team;
-    access.textContent = joined ? "Acceder a sala de espera como jugador" : "Acceder a sala de espera";
+    access.textContent = joined ? "Entrar en el juego" : "Acceder a sala de espera";
   }
   if (status && g && state.adminGameStatus === "active") {
-    status.textContent = `Partida ${g}: en curso`;
+    status.textContent = "En curso";
   } else if (status && g && state.adminGameStatus === "waiting" && !state.adminInLobby) {
-    status.textContent = `Partida ${g}: ${!bothCaptains ? "faltan capitanes" : needsVip ? "falta seleccionar el VIP" : "todo asignado"}` +
+    status.textContent = `${!bothCaptains ? "Faltan capitanes" : needsVip ? "Falta seleccionar el VIP" : "Todo asignado"}` +
       (joined ? " · Has elegido equipo para participar." : " · Puedes participar o permanecer como administrador.");
   }
 }
@@ -5768,6 +5804,7 @@ $("admin-refresh-games-btn").addEventListener(
   "click",
   () => loadAdminGames()
 );
+$("admin-leave-team-btn").addEventListener("click", leaveAdminTeam);
 $("admin-join-red-btn").addEventListener("click", () => chooseAdminTeam("red"));
 $("admin-join-blue-btn").addEventListener("click", () => chooseAdminTeam("blue"));
 $("admin-enter-lobby-btn").addEventListener("click", enterAdminLobby);
@@ -5780,6 +5817,7 @@ $("locate-btn").addEventListener("click", () => {
   if (state.mapFollowResumeTimer) clearTimeout(state.mapFollowResumeTimer);
   state.mapFollowResumeTimer = null;
   state.placingEnemy = false;
+  state.placingHelp = false;
   state.placingOrder = false;
   startDeviceOrientation();
   selectUniqueButton("locate-btn");
