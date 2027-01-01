@@ -113,18 +113,18 @@
           </label>
 
           <button id="player-login-btn" class="primary" type="button">Iniciar sesión</button>
-          <p id="player-login-status" class="admin-status" role="status"></p>
-
           <button id="forgot-password-btn" class="quiet full-button" type="button">
             ¿Has olvidado tu contraseña?
           </button>
+
+          <p id="player-login-status" class="admin-status" role="status"></p>
 
           <button id="show-register-btn" class="secondary full-button" type="button">
             Solicitar acceso
           </button>
 
           <button id="show-admin-btn" class="quiet admin-entry" type="button">
-            Acceso administrador
+            Administrador
           </button>
         </div>
 
@@ -165,7 +165,6 @@
 
       <section id="soloplan-panel" class="panel lobby-panel hidden">
         <h1>Crear plan táctico</h1>
-        <p class="muted">Toca el mapa para añadir puntos. El borrador se guarda en este dispositivo.</p>
         <label>Arena<select id="solo-arena"></select></label>
         <label>Modo de juego<select id="solo-mode"></select></label>
         <div id="solo-planning-map" aria-label="Mapa de plan táctico propio"></div>
@@ -271,8 +270,8 @@
         </section>
 
         <section id="admin-create-section" class="admin-section">
-          <h2>Crear partida</h2>
-          <label>Código
+          <h2 id="create-game-title">Crear partida</h2>
+          <label>Código de partida
             <input id="new-game-code" maxlength="32" placeholder="Ej. CAMPO01" />
           </label>
           <label>Arena
