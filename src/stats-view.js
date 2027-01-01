@@ -50,6 +50,17 @@ export function createStatsView({ arenas, modes, box, status }) {
       cells: [label, m.mine === null ? "" : `${pct(m.mine)} (${m.count}/${m.total})`, pct(m.rest)],
       better: higher(m.mine, m.rest, pct),
     });
+    // Solo las métricas posibles en el modo filtrado (todas si no se filtra).
+    const mode = q("[data-mode]").value;
+    const only = (name, row) => (!mode || mode === name ? [row] : []);
+    const modeRows = [
+      ...only("Bomba", special("Bombas activadas", s.armed)),
+      ...only("Bomba", special("Bombas desactivadas", s.defused)),
+      ...only("VIP", special("Sobrevives siendo VIP", s.vipSurvived)),
+      ...only("VIP", special("Asesinando al VIP", s.vipKilled)),
+      ...only("Dominación", { cells: ["Tiempo dominando zonas (media)", clock(s.zoneTime.mine), clock(s.zoneTime.rest)],
+        better: higher(s.zoneTime.mine, s.zoneTime.rest, clock) }),
+    ];
     const title = (text) => `<h2 class="stats-title">${text}</h2>`;
     q("[data-results]").innerHTML = `
       <p class="stats-summary">${s.played} partidas jugadas${
@@ -68,14 +79,8 @@ export function createStatsView({ arenas, modes, box, status }) {
           better: higher(m.mine, m.rest, clock),
         }))) : "<p class=\"muted\">Sin partidas todavía.</p>"}
       ${title("Datos del modo de juego")}
-      ${table(["Métrica", "Tú", "Resto"], [
-        special("Bombas activadas", s.armed),
-        special("Bombas desactivadas", s.defused),
-        special("Sobrevives siendo VIP", s.vipSurvived),
-        special("Asesinando al VIP", s.vipKilled),
-        { cells: ["Tiempo dominando zonas (media)", clock(s.zoneTime.mine), clock(s.zoneTime.rest)],
-          better: higher(s.zoneTime.mine, s.zoneTime.rest, clock) },
-      ])}
+      ${modeRows.length ? table(["Métrica", "Tú", "Resto"], modeRows)
+        : '<p class="muted">Este modo no tiene métricas propias.</p>'}
       ${title("Top 10 compañeros")}
       ${s.mates.length ? table(["Jugador", "Partidas", "Victorias", "Sobrevives"],
         s.mates.map((m, i) => ({ cells: [`${i + 1}. ${esc(m.name)}`, m.together,

@@ -970,7 +970,7 @@ function renderLobbyBases() {
     for (const team of ["red", "blue"]) {
       const at = team === "red" ? config.campRed : config.campBlue;
       zoneCircle(maplibregl, baseMap, at, Math.max(config.radius, 10),
-        { dot: true, base: team, color: team, text: team === state.team ? "Tu base" : "Rival" });
+        { dot: true, base: team, color: team, side: team === state.team ? "own" : "rival", text: team === state.team ? "Tu base" : "Rival" });
     }
     const bounds = new maplibregl.LngLatBounds(config.campRed, config.campRed).extend(config.campBlue);
     ["zoneA", "zoneB", "zoneC"].forEach((zone, i) => {
@@ -2555,7 +2555,11 @@ function showModeMarkers(map, info, role, lobby) {
     if (p.circle && info.modeConfig.radius) {
       matchMarkers.push(zoneCircle(maplibregl, map, at, Math.max(info.modeConfig.radius, p.minRadius || 0), p));
       zoneElements[p.key] = matchMarkers.at(-1).el;
-      if (p.base && p.base === state.team) zoneElements[p.key].querySelector(".zone-label").textContent = "Tu base";
+      if (p.base && state.team) {
+        const own = p.base === state.team;
+        zoneElements[p.key].classList.add(own ? "own" : "rival");
+        zoneElements[p.key].querySelector(".zone-label").textContent = own ? "Tu base" : "Rival";
+      }
       continue;
     }
     matchMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map));
@@ -5407,7 +5411,7 @@ async function leaveAdminTeam() {
 }
 function updateAdminAccess() {
   const g = state.adminGame;
-  $("admin-control-title").textContent = `Gestión equipos partida ${g || ""}`.trim();
+  $("admin-control-title").replaceChildren("Gestión equipo ", Object.assign(document.createElement("strong"), { textContent: g || "" }));
   const waiting = !!g && state.adminGameStatus === "waiting" && !state.adminInLobby;
   $("admin-game-help").classList.toggle("hidden", !waiting);
   $("admin-leave-team-btn").classList.toggle("hidden", !waiting || !state.adminLobby?.[state.uid]);
