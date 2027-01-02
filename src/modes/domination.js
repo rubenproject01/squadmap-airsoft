@@ -42,7 +42,7 @@ const mode = {
   description: "Acumular más tiempo dominando zonas que el rival; cada captura o disputa necesita 5 segundos.",
   gps: true,
   respawn: true,
-  duration: { default: 20, min: 1, max: 180 },
+  duration: { default: 15, min: 10, max: 30, options: [10, 15, 20, 25, 30] },
   fields: [
     { key: "zones", label: "Zonas", default: 1, options: [[1, "1 zona"], [2, "2 zonas"], [3, "3 zonas"]] },
     { key: "respawnMin", label: "Oleada de reaparición", default: 2,
