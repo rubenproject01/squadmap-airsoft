@@ -19,23 +19,7 @@
   <!-- Estilos explícitos -->
   <link rel="stylesheet" href="./src/style.css" />
 
-  <!-- Evita mostrar el panel de acceso mientras se restaura la sesión -->
   <style>
-    html.app-loading #setup-panel,
-    html.app-loading #join-panel,
-    html.app-loading #stats-panel,
-    html.app-loading #soloplan-panel,
-    html.app-loading #lobby-panel,
-    html.app-loading #game-panel,
-    html.app-loading #admin-panel,
-    html.app-loading #team-panel,
-    html.app-loading #register-panel,
-    html.app-loading #password-panel,
-    html.app-loading #forgot-panel,
-    html.app-loading #admin-login-panel {
-      visibility: hidden;
-    }
-
     /* Pantalla inicial SquadMap */
 #splash-screen {
   position: fixed;
@@ -280,7 +264,7 @@
           <label>Modo de juego
             <select id="new-game-mode"></select>
           </label>
-          <p id="new-game-mode-desc" class="muted mode-desc"></p>
+          <div id="new-game-mode-desc" class="mode-desc"></div>
           <div id="mode-setup" class="hidden"></div>
           <button id="create-game-btn" class="primary" type="button">Crear sala de espera</button>
           <p id="create-game-status" class="admin-status" role="status"></p>
@@ -357,7 +341,7 @@
             <span class="eyebrow">SQUADMAP · SALA DE ESPERA</span>
             <h1 id="lobby-title">Partida</h1>
             <p id="lobby-settings" class="muted"></p>
-            <p id="lobby-mode-desc" class="muted mode-desc"></p>
+            <div id="lobby-mode-desc" class="mode-desc"></div>
           </div>
           <button id="leave-lobby-btn" class="quiet" type="button">Salir</button>
         </div>
@@ -518,15 +502,8 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-  window.addEventListener("DOMContentLoaded", () => {
-    setTimeout(() => {
-      const splash = document.getElementById("splash-screen");
-
-      if (splash) {
-        splash.classList.add("splash-hidden");
-      }
-    }, 2000);
-  });
+  // Solo por si la app no llega a cargar: la portada la quita main.js.
+  setTimeout(() => document.getElementById("splash-screen")?.classList.add("splash-hidden"), 15000);
 </script>
 
 <script type="module" src="./src/main.js"></script>
