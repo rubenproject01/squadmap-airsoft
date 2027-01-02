@@ -119,6 +119,10 @@ Eliminar a todos los jugadores del equipo rival.|Eliminate every player of the o
 Los atacantes deben activar la bomba y hacerla explotar; los defensores, impedirlo o desactivarla.|Attackers must arm the bomb and let it explode; defenders stop or defuse it.|Gli attaccanti attivano la bomba e la fanno esplodere; i difensori lo impediscono o la disinnescano.
 Acumular más tiempo dominando zonas que el rival; cada captura o disputa necesita 5 segundos.|Hold zones longer than the other team; each capture takes 5 seconds.|Dominare le zone più a lungo; ogni conquista richiede 5 secondi.
 Llevar al VIP al destino y aguantar 30 segundos. El rival gana si elimina al VIP o se agota el tiempo.|Escort the VIP to the goal and hold 30 seconds. The other team wins by killing the VIP or on time out.|Porta il VIP a destinazione e resisti 30 secondi. Gli avversari vincono eliminando il VIP o allo scadere del tempo.
+Objetivo|Objective|Obiettivo
+Tiempo de juego|Play time|Tempo di gioco
+Reapariciones|Respawns|Rientri
+GPS requerido|GPS required|GPS richiesto
 Objetivo: {}|Objective: {}|Obiettivo: {}
 Tiempo de juego: {}|Play time: {}|Tempo di gioco: {}
 Reapariciones: {}|Respawns: {}|Rientri: {}

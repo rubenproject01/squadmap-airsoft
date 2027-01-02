@@ -1336,7 +1336,10 @@ select { height: 23px !important; min-height: 0 !important; padding-top: 0 !impo
 input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]) {
   height: 23px !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; border-radius: 7px !important; }
 #show-register-btn + #show-admin-btn { margin-top: 8px; height: 23px; min-height: 0; padding-top: 0; padding-bottom: 0; border-radius: 7px; }
+/* Desplegables sin flecha */
+select { -webkit-appearance: none; appearance: none; }
 @supports (appearance: base-select) {
+  select::picker-icon { display: none; }
   select, select::picker(select) { appearance: base-select; }
   select::picker(select) { background: #101914; color: #fff; border: 1px solid #536459; border-radius: 7px; padding: 2px; }
   select option { min-height: 23px; padding: 0 8px; }
@@ -1362,3 +1365,7 @@ select option { min-height: 23px; }
 #admin-control-title strong { font-weight: 800; }
 .lang-switch { display: flex; gap: 6px; margin-bottom: 14px; }
 .lang-switch button { flex: 1; width: auto; margin: 0; padding: 8px 4px; font-size: .85rem; }
+
+/* Ficha del modo de juego */
+.mode-table.stats-table th { text-align: left; padding-right: 12px; white-space: nowrap; }
+.mode-table.stats-table td { text-align: left; white-space: normal; }

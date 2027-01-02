@@ -2485,11 +2485,24 @@ function useArena(id) {
   }
   map.jumpTo({ center: FIELD.center, zoom: 16 });
 }
+function renderModeInfo(id, mode, config) {
+  const table = document.createElement("table");
+  table.className = "stats-table mode-table";
+  for (const [label, value] of describeMode(mode, config)) {
+    const row = table.insertRow();
+    const head = document.createElement("th");
+    head.scope = "row";
+    head.textContent = label;
+    row.append(head);
+    row.insertCell().textContent = value;
+  }
+  $(id).replaceChildren(table);
+}
 async function applyGameSettings(game) {
   const info = (await get(dbRef(`games/${game}/info`))).val() || {};
   useArena(info.arena);
   $("lobby-settings").textContent = settingsLabel(info);
-  $("lobby-mode-desc").textContent = describeMode(getMode(info.mode), info.modeConfig);
+  renderModeInfo("lobby-mode-desc", getMode(info.mode), info.modeConfig);
   state.lobbyInfo = info;
 }
 
@@ -2888,7 +2901,7 @@ let modeSetup = null;
 function renderModeSetup() {
   const mode = getMode($("new-game-mode").value);
   const describe = () => {
-    $("new-game-mode-desc").textContent = describeMode(mode, { method: $("mode-setup").querySelector('[data-key="method"]')?.value });
+    renderModeInfo("new-game-mode-desc", mode, { method: $("mode-setup").querySelector('[data-key="method"]')?.value });
   };
   $("mode-setup").onchange = describe;
   modeSetup ??= createModeSetup({ maplibregl, box: $("mode-setup"), toast });
@@ -5915,4 +5928,8 @@ updateGameCaptainPlanRoute();
 
   }
 }
-restoreSession();
+// La portada tapa todo hasta que está lista la pantalla definitiva (mínimo 2 s).
+restoreSession().finally(() => setTimeout(
+  () => $("splash-screen").classList.add("splash-hidden"),
+  Math.max(0, 2000 - performance.now()),
+));
